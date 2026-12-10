@@ -5,7 +5,7 @@
 export const EN_CORE: Record<string, string> = {
   "切换界面语言：{lang}": "Switch UI language: {lang}",
   "合并失败": "Merge failed",
-  "资源雷达 · Resource Radar": "Resource Radar",
+  "薅羊毛 · Resource Radar": "Resource Radar",
   "薅羊毛 · aiyo": "Deals · aiyo",
   "刚刚": "just now",
   "{n} 分钟前": "{n} min ago",

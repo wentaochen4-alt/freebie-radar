@@ -1915,7 +1915,7 @@ const fetchLimit = Math.min(Math.max(offset + limit * 3, 240), 600);
     if (format === "json") {
       return c.json({ count: rows.length, items: applyUserStates(rows.map((r) => shape(r, subKeywords, null, viewerOf(c))), viewer.user?.id ?? null) });
     }
-    const lines = [`# 资源雷达导出 (${new Date().toISOString().slice(0, 10)}) · ${rows.length} 条`, ""];
+    const lines = [`# 薅羊毛导出 (${new Date().toISOString().slice(0, 10)}) · ${rows.length} 条`, ""];
     for (const r of rows) {
       const s = shape(r, subKeywords, null, viewerOf(c));
       const tags = [s.source_id, s.category, s.is_free === 1 ? "白嫖" : s.price ? `≤${Math.round(s.price)}元` : null]
@@ -3048,7 +3048,7 @@ const fetchLimit = Math.min(Math.max(offset + limit * 3, 240), 600);
     if (!pushEnabled || config.pushChannel !== "telegram" || !config.telegramBotToken || !config.telegramChatId) {
       return c.json({ error: "Telegram 推送未启用或缺少凭据" }, 400);
     }
-    await sendTelegram("🛰 资源雷达测试消息 · " + new Date().toLocaleString("zh-CN"));
+    await sendTelegram("🛰 薅羊毛测试消息 · " + new Date().toLocaleString("zh-CN"));
     return c.json({ ok: true });
   });
 
@@ -3611,7 +3611,7 @@ const fetchLimit = Math.min(Math.max(offset + limit * 3, 240), 600);
     if (viaWebhook ? !cfg.settings.webhookUrl : !cfg.hasToken || !cfg.chatId)
       return c.json({ error: viaWebhook ? "请先保存 webhook 地址" : "请先保存 Bot Token 与 Chat ID" }, 400);
     try {
-      await sendTelegramToUser(userId, "🛰 资源雷达 · 个人推送测试消息\n" + new Date().toLocaleString("zh-CN"));
+      await sendTelegramToUser(userId, "🛰 薅羊毛 · 个人推送测试消息\n" + new Date().toLocaleString("zh-CN"));
       return c.json({ ok: true });
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
@@ -3886,7 +3886,7 @@ const fetchLimit = Math.min(Math.max(offset + limit * 3, 240), 600);
     return sendFeed(
       c,
       items,
-      "资源雷达 · 福利订阅",
+      "薅羊毛 · 福利订阅",
       "全网福利、黑五好价、拼车交易、开源项目与新闻资讯的聚合订阅",
       "/rss.xml" + (qs ? "?" + qs : ""),
       "public",
@@ -4084,7 +4084,7 @@ const fetchLimit = Math.min(Math.max(offset + limit * 3, 240), 600);
     return sendFeed(
       c,
       items.slice(0, limit),
-      "资源雷达 · " + (user.name ?? user.username) + " 的订阅",
+      "薅羊毛 · " + (user.name ?? user.username) + " 的订阅",
       mode === "push" ? "按我的推送规则输出" : mode === "subs" ? "只包含我关注的关键词" : "我的个人订阅（已排除我关掉的条目）",
       "/rss/u/" + token + ".xml" + (mode !== "feed" ? "?mode=" + mode : ""),
       "user-" + user.id + "-" + mode,

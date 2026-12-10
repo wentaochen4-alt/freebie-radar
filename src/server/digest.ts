@@ -144,8 +144,8 @@ function daysLeft(iso: string | null): string | null {
 
 export function formatDigest(items: DigestItem[], date = new Date()): string {
   const label = date.getMonth() + 1 + "月" + date.getDate() + "日";
-  if (!items.length) return "🛰 资源雷达 · " + label + "\n\n今天没有新的可领资源，明天见。";
-  const lines = ["🛰 资源雷达 · " + label + " 精选 " + items.length + " 条", ""];
+  if (!items.length) return "🛰 薅羊毛 · " + label + "\n\n今天没有新的可领资源，明天见。";
+  const lines = ["🛰 薅羊毛 · " + label + " 精选 " + items.length + " 条", ""];
   items.forEach((it, i) => {
     const cat = it.category ? (CATEGORY_LABEL[it.category as keyof typeof CATEGORY_LABEL] ?? it.category) : "其它";
     const kindTag = it.kind && it.kind !== "freebie" && it.kind !== "noise" ? KIND_LABEL[it.kind as ContentKind] : null;
@@ -156,7 +156,7 @@ export function formatDigest(items: DigestItem[], date = new Date()): string {
     lines.push("   " + it.url);
     lines.push("");
   });
-  lines.push("来源：资源雷达多源聚合");
+  lines.push("来源：薅羊毛多源聚合");
   return lines.join("\n");
 }
 
@@ -351,7 +351,7 @@ export function formatWeekly(
   const range = parsed
     ? shortDate(parsed.start) + " ~ " + shortDate(parsed.end)
     : shortDate(dayKey(start)) + " ~ " + shortDate(dayKey(end));
-  const head = "🛰 资源雷达 · 本周精选（" + range + "）";
+  const head = "🛰 薅羊毛 · 本周精选（" + range + "）";
   if (!items.length) return head + "\n\n这一周没有新的可领资源，下周见。";
 
   // 热词也要过公开视图的口径：周报会被贴到公开站和 Telegram 频道，不能出现网盘/网课的标题词。
@@ -385,7 +385,7 @@ export function formatWeekly(
     lines.push("   " + it.url);
     lines.push("");
   });
-  lines.push("来源：资源雷达多源聚合");
+  lines.push("来源：薅羊毛多源聚合");
   return lines.join("\n");
 }
 

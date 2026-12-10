@@ -1429,7 +1429,7 @@ export function PushPanel({
                     void save({ customHeader: customHeaderDraft.trim() });
                   }
                 }}
-                placeholder={t("例如：🛰 资源雷达 · 精选")}
+                placeholder={t("例如：🛰 薅羊毛 · 精选")}
                 maxLength={60}
                 className="mt-1.5 w-full rounded-lg border border-ink-200 bg-surface px-2.5 py-1.5 text-[12px] text-ink-900 outline-none focus:border-brand"
               />

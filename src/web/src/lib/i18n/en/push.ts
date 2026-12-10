@@ -206,7 +206,7 @@ export const EN_PUSH: Record<string, string> = {
   "带获取方式": "Obtain mode",
   "带 AI 理由": "AI reason",
   "自定义消息头前缀（失焦保存，留空用默认）": "Custom message prefix (saved on blur; blank = default)",
-  "例如：🛰 资源雷达 · 精选": "e.g. 🛰 Resource radar · picks",
+  "例如：🛰 薅羊毛 · 精选": "e.g. 🛰 Resource radar · picks",
   "频率控制与夜间免打扰": "Rate limits & quiet hours",
   "每小时推送上限": "Hourly push cap",
   "含单发与攒批条数总和（1~200）": "Instant + batch combined (1~200)",

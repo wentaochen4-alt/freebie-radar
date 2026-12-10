@@ -17,7 +17,7 @@ export type FeedState = {
 };
 
 export const DEFAULT_FEED_STATE: FeedState = {
-  preset: "verified", search: "", source: "", categories: [], lang: "all", sort: "newest",
+  preset: "free", search: "", source: "", categories: [], lang: "all", sort: "newest",
   range: "auto", priceCap: "auto", minScore: "all", obtain: "auto", kindFilter: "auto", unreadOnly: false,
 };
 // 频道白名单不再手写：由 visibleChannels(channels) + FIXED_VIEW_KEYS 拼出，见 readFeedState。

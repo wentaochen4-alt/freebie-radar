@@ -743,7 +743,7 @@ async function deliverClaimedUserBatch(
   if (filteredOut.length) settleDeliveries(filteredOut, "failed");
   if (!picked.length) return 0;
 
-  const header = picked[0]!.route?.header ?? s.customHeader ?? "📦 资源雷达 · 攒批汇总";
+  const header = picked[0]!.route?.header ?? s.customHeader ?? "📦 薅羊毛 · 攒批汇总";
   const lines: string[] = [`${header}（${picked.length} 条）`];
   picked.forEach((p, i) => {
     lines.push("");
@@ -887,7 +887,7 @@ async function sendDailyDigest(user: ActiveUser): Promise<number> {
   );
   const items = selectDailyDigestItems(user, rows, budget);
   if (!items.length) return 0;
-  const lines = [`📰 资源雷达 · 个人日报（${new Date().toISOString().slice(0, 10)}，${items.length} 条）`];
+  const lines = [`📰 薅羊毛 · 个人日报（${new Date().toISOString().slice(0, 10)}，${items.length} 条）`];
   items.forEach((p, i) => {
     lines.push("");
     lines.push(...itemBlock(p.row.source_id, p.item, s, i + 1, p.subHits));

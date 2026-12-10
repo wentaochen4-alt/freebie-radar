@@ -40,7 +40,7 @@ export type Onboarding = {
 };
 
 const DEFAULT_ONBOARDING_CONTENT = [
-  "资源雷达把社区、游戏平台、软件限免站、GitHub、Reddit、Bluesky、Telegram 与自定义 RSS 的信息聚合到一起，",
+  "薅羊毛把社区、游戏平台、软件限免站、GitHub、Reddit、Bluesky、Telegram 与自定义 RSS 的信息聚合到一起，",
   "先过规则初筛与统一屏蔽词，再由 AI 语义定级分流，最后按你的规则推送到 Telegram。",
   "",
   "· 不登录也能浏览全部公开内容，「不想看 / 收藏 / 已读」只存在你自己的浏览器里，不会影响别人。",
@@ -127,7 +127,7 @@ export function getOnboarding(): Onboarding {
   const row = get<{ value: string }>("SELECT value FROM settings WHERE key = ?", ONBOARDING_KEY);
   const base: Onboarding = {
     enabled: true,
-    title: "欢迎来到资源雷达",
+    title: "欢迎来到薅羊毛",
     content: DEFAULT_ONBOARDING_CONTENT,
     showGuideCards: true,
     version: 1,
