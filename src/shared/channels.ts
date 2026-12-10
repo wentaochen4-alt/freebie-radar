@@ -78,8 +78,8 @@ export const FREEBIE_CATEGORY_KEYS: Category[] = [
  */
 export const DEFAULT_CHANNELS: ChannelConfig[] = [
   // 开源项目即使免费也归「开源」频道：真福利是「能领到的东西」，不是「能用的项目」。
-  { key: "verified", label: "真福利", categories: FREEBIE_CATEGORY_KEYS, exclude: ["pan", "course", "offline", "lottery", "opensource"], visible: true, order: 1, labelStyle: "category" },
-  { key: "free", label: "全部白嫖", categories: FREEBIE_CATEGORY_KEYS, exclude: [], visible: true, order: 0, labelStyle: "category" },
+  { key: "verified", label: "真福利", categories: FREEBIE_CATEGORY_KEYS, exclude: ["pan", "course", "offline", "lottery", "opensource"], visible: true, order: 0, labelStyle: "category" },
+  { key: "free", label: "全部白嫖", categories: FREEBIE_CATEGORY_KEYS, exclude: [], visible: true, order: 1, labelStyle: "category" },
   { key: "offline", label: "实物福利", categories: ["offline"], exclude: [], visible: true, order: 2, labelStyle: "category" },
   { key: "news", label: "重要新闻", categories: ["finance", "tech", "stock", "news", "security", "other"], exclude: ["pan", "course"], visible: true, order: 3, labelStyle: "news" },
   // 标签沿用改动前 App.tsx 里那份 tab 文案（「开源项目」「黑五/好价」），而不是 taxonomy 里的简称
