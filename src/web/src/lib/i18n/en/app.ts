@@ -95,7 +95,6 @@ export const EN_APP: Record<string, string> = {
   "显示全部": "Show all",
   "全部来源": "All sources",
   "采集周期 {interval}": "Collects every {interval}",
-  "薅羊毛": "Resource Radar",
   "精选": "picked",
   "按当前筛选导出 Markdown": "Export current filters as Markdown",
   "刷新数据": "Refresh data",
