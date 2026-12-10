@@ -1,0 +1,5 @@
+# 薅羊毛：freebie-radar 跑在 127.0.0.1:8792
+deals.aiyo.online {
+	encode gzip
+	reverse_proxy 127.0.0.1:8792
+}

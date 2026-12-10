@@ -1262,8 +1262,11 @@ export function App() {
         {/* 品牌行：说明/RSS/GitHub/导出/刷新 全部收进这一行，省掉整条第二栏 */}
         <div className="flex items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent-solid" aria-hidden="true" />
-            <h1 className="shrink-0 whitespace-nowrap text-[14px] font-semibold tracking-tight text-ink-950">{t("资源雷达")}</h1>
+            <a href="https://aiyo.online/" className="flex items-center gap-1.5 text-ink-950 hover:text-accent" aria-label={t("回到 aiyo 主页")}>
+              <svg viewBox="0 0 100 120" className="h-[22px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M32 33C22 19 24 5 30 5c6 0 11 15 12 24M57 29C58 12 65 2 70 6c5 5 0 20-5 29"/><path d="M27 48c-8-4-10-15-2-19 3-7 12-8 17-3 7-7 17-4 20 1 11-2 17 6 14 14 5 6 1 15-6 17l-1 16c14-3 22 6 22 18v18H78V98H53v12H40V84L27 74Z"/><path d="M28 52c9 9 26 11 39 2M42 70v18M78 80l7-7"/><path d="m42 43 1 1m16-1 1 1" strokeWidth="5"/><path d="m47 51 4 2 4-2"/></svg>
+              <span className="text-[17px] font-bold tracking-[-0.04em]">aiyo<span className="text-accent">.</span></span>
+            </a>
+            <h1 className="shrink-0 whitespace-nowrap border-l border-ink-200 pl-2 text-[14px] font-semibold tracking-tight text-ink-950">{t("薅羊毛")}</h1>
           </div>
           <span className="hidden font-mono text-[11px] tabular-nums text-ink-400 lg:inline">
             {stats.data?.totals.aiKept ?? "—"} {t("精选")}
@@ -2318,7 +2321,7 @@ export function App() {
         </main>
 
         <footer className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-ink-200 px-3.5 py-3 text-[12px] text-ink-400 sm:px-6">
-          <span>{t("资源雷达 · 多源聚合 · 浏览筛选与通知配置独立")}</span>
+          <span>{t("薅羊毛 · Eric 的小牧场 · 基于开源项目 freebie-radar（MIT）")}</span>
           <a href={REPO_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-ink-500 hover:text-accent" aria-label={t("GitHub 主仓库")}><Github size={12} /> GitHub</a>
           <span className="font-mono tabular-nums">
             {t("{active} 条在库 · {unread} 条未读", { active: stats.data?.totals.active ?? 0, unread: stats.data?.totals.unread ?? 0 })}

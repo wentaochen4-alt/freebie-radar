@@ -3,6 +3,9 @@
  * key 必须与源码里的中文原文逐字一致（含标点、空格）；带变量时用 {name} 占位。
  */
 export const EN_APP: Record<string, string> = {
+  "薅羊毛": "Deals",
+  "回到 aiyo 主页": "Back to aiyo",
+  "薅羊毛 · Eric 的小牧场 · 基于开源项目 freebie-radar（MIT）": "Deals · Eric's little pasture · built on the open-source freebie-radar (MIT)",
   "LINUX DO · 福利羊毛": "LINUX DO · Perks",
   "LINUX DO · 资源荟萃": "LINUX DO · Resources",
   "V2EX · 免费赠送": "V2EX · Giveaways",

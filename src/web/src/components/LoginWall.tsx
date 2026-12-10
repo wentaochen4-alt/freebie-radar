@@ -114,8 +114,8 @@ export function LoginWall({
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10">
       <div className="panel w-full max-w-[420px] overflow-hidden">
         <div className="flex items-center gap-2 border-b border-ink-100 px-5 py-3.5">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent-solid" aria-hidden="true" />
-          <h1 className="text-[15px] font-semibold tracking-tight text-ink-950">{t("资源雷达")}</h1>
+          <svg viewBox="0 0 100 120" className="h-[22px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M32 33C22 19 24 5 30 5c6 0 11 15 12 24M57 29C58 12 65 2 70 6c5 5 0 20-5 29"/><path d="M27 48c-8-4-10-15-2-19 3-7 12-8 17-3 7-7 17-4 20 1 11-2 17 6 14 14 5 6 1 15-6 17l-1 16c14-3 22 6 22 18v18H78V98H53v12H40V84L27 74Z"/><path d="M28 52c9 9 26 11 39 2M42 70v18M78 80l7-7"/><path d="m42 43 1 1m16-1 1 1" strokeWidth="5"/><path d="m47 51 4 2 4-2"/></svg>
+          <h1 className="text-[15px] font-semibold tracking-tight text-ink-950">{t("薅羊毛")}</h1>
           <span className="ml-auto inline-flex items-center gap-1 rounded bg-ink-100 px-1.5 py-0.5 text-[11px] text-ink-600">
             <Lock size={10} /> {t("需要登录")}
           </span>

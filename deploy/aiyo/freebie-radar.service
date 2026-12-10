@@ -1,0 +1,29 @@
+[Unit]
+Description=薅羊毛（https://deals.aiyo.online，freebie-radar）
+After=network-online.target
+
+[Service]
+User=radar
+WorkingDirectory=/opt/freebie-radar
+# ADMIN_TOKEN 等密钥只在服务器上，不进仓库
+EnvironmentFile=/etc/aiyo/deals.env
+Environment=NODE_ENV=production
+Environment=NODE_OPTIONS=--max-old-space-size=192
+Environment=HOST=127.0.0.1
+Environment=PORT=8792
+Environment=DATABASE_PATH=/var/lib/freebie-radar/radar.db
+Environment=TZ=Asia/Shanghai
+Environment=TRUST_PROXY=true
+Environment=PUBLIC_BASE_URL=https://deals.aiyo.online
+StateDirectory=freebie-radar
+ExecStart=/opt/node24/bin/node --no-warnings src/server/index.ts
+Restart=always
+RestartSec=5
+Nice=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

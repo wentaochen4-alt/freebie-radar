@@ -1,28 +1,29 @@
 @import "tailwindcss";
 
+/* aiyo：颜色和字体换成 aiyo.online 主站的（styles.css :root 与深色变量），组件不改 */
 @theme {
-  --color-canvas: #f6f7f9;
-  --color-canvas-subtle: #eceef2;
-  --color-surface: #ffffff;
-  --color-surface-hover: #f7f8fb;
-  --color-surface-muted: #f1f3f6;
+  --color-canvas: #f0f1ed;
+  --color-canvas-subtle: #e7e8e3;
+  --color-surface: #fafaf8;
+  --color-surface-hover: #f3f4f0;
+  --color-surface-muted: #f0f1ed;
 
-  --color-ink-950: #111318;
-  --color-ink-900: #1b1e26;
-  --color-ink-700: #374151;
-  --color-ink-600: #4b5563;
-  --color-ink-500: #525c6b;
-  --color-ink-400: #646f80;
-  --color-ink-300: #d1d5de;
-  --color-ink-200: #e6e8ec;
-  --color-ink-100: #f1f3f6;
+  --color-ink-950: #20211f;
+  --color-ink-900: #20211f;
+  --color-ink-700: #3d3f3b;
+  --color-ink-600: #555753;
+  --color-ink-500: #6e706d;
+  --color-ink-400: #787b76;
+  --color-ink-300: #c9cbc5;
+  --color-ink-200: #dedfda;
+  --color-ink-100: #ecede8;
 
-  --color-brand: #111318;
-  --color-brand-hover: #272b36;
-  --color-brand-dark: #090a0d;
-  --color-brand-subtle: #eef0ff;
-  --color-brand-border: #c7d0f8;
-  --color-accent: #312e81;
+  --color-brand: #20211f;
+  --color-brand-hover: #3a3b38;
+  --color-brand-dark: #121311;
+  --color-brand-subtle: #e6f0fc;
+  --color-brand-border: #b9d6f6;
+  --color-accent: #0071e3;
 
   --color-deal: #047857;
   --color-deal-subtle: #ecfdf5;
@@ -36,18 +37,18 @@
   --color-alert-subtle: #fef2f2;
   --color-alert-border: #fecaca;
 
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 
   /* 实心按钮/滑块/遮罩：与「文字深浅」解耦，深色主题下按钮翻成靛蓝，
      白字与白色滑块在两种主题都成立。实心块一律用 bg-solid，写 bg-ink-950 会在深色主题下翻成浅底白字 */
-  --color-solid: #111318;
-  --color-solid-hover: #272b36;
-  --color-solid-dark: #090a0d;
+  --color-solid: #20211f;
+  --color-solid-hover: #3a3b38;
+  --color-solid-dark: #121311;
   --color-on-solid: #ffffff;
   --color-knob: #ffffff;
   --color-overlay: rgb(17 19 24 / 0.75);
-  --color-accent-solid: #312e81;
+  --color-accent-solid: #0071e3;
   --color-deal-solid: #047857;
   --color-alert-solid: #dc2626;
 
@@ -61,35 +62,35 @@
  * 统一由 lib/theme.ts 落到这个属性上——顺带避免安卓 Chrome 的自动深色反相把整站糊成黑底灰框。
  */
 html[data-theme="dark"] {
-  --color-canvas: #0e1015;
-  --color-canvas-subtle: #171a21;
-  --color-surface: #12151b;
-  --color-surface-hover: #1a1e26;
-  --color-surface-muted: #161a21;
+  --color-canvas: #1c201b;
+  --color-canvas-subtle: #262a25;
+  --color-surface: #121412;
+  --color-surface-hover: #1a1d19;
+  --color-surface-muted: #1c201b;
 
-  --color-ink-950: #f1f4f9;
-  --color-ink-900: #e4e8ef;
-  --color-ink-700: #c2c9d5;
-  --color-ink-600: #a7afbc;
-  --color-ink-500: #949dab;
-  --color-ink-400: #8a93a1;
-  --color-ink-300: #3b404b;
-  --color-ink-200: #2b3038;
-  --color-ink-100: #22262d;
+  --color-ink-950: #f0f1ed;
+  --color-ink-900: #e6e7e2;
+  --color-ink-700: #c9cbc5;
+  --color-ink-600: #b3b6ae;
+  --color-ink-500: #a1a59e;
+  --color-ink-400: #8f938b;
+  --color-ink-300: #4a4e46;
+  --color-ink-200: #363a33;
+  --color-ink-100: #262a25;
 
-  --color-brand: #e4e8ef;
+  --color-brand: #f0f1ed;
   --color-brand-hover: #ffffff;
   --color-brand-dark: #ffffff;
-  --color-brand-subtle: #1d2440;
-  --color-brand-border: #37416b;
-  --color-accent: #aab6ff;
-  --color-accent-solid: #4f46e5;
+  --color-brand-subtle: #13233a;
+  --color-brand-border: #2c4a70;
+  --color-accent: #65acff;
+  --color-accent-solid: #0071e3;
   --color-deal-solid: #047857;
   --color-alert-solid: #b91c1c;
 
-  --color-solid: #4f46e5;
-  --color-solid-hover: #6366f1;
-  --color-solid-dark: #4338ca;
+  --color-solid: #0071e3;
+  --color-solid-hover: #1a84f0;
+  --color-solid-dark: #0060c0;
   --color-knob: #ffffff;
   --color-overlay: rgb(0 0 0 / 0.72);
 
@@ -129,7 +130,7 @@ html[data-theme="dark"] {
     outline-offset: 2px;
   }
   ::selection {
-    background-color: rgba(49, 46, 129, 0.14);
+    background-color: #cfe1ff;
     color: var(--color-ink-950);
   }
   ::-webkit-scrollbar {
