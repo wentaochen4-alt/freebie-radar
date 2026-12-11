@@ -9,18 +9,24 @@ const VIEWS = [
   { value: "grid3" as const, text: "3列", label: "三列卡片", icon: LayoutGrid },
 ];
 
-const wide = () => window.matchMedia("(min-width: 768px)").matches;
+// Match the md:grid-cols-2 and xl:grid-cols-3 breakpoints of the feed itself.
+const twoColumns = "(min-width: 48rem)";
+const threeColumns = "(min-width: 80rem)";
+function columnCapacity() {
+  if (window.matchMedia(threeColumns).matches) return 3;
+  return window.matchMedia(twoColumns).matches ? 2 : 1;
+}
 function subscribeWidth(notify: () => void) {
-  const query = window.matchMedia("(min-width: 768px)");
-  query.addEventListener("change", notify);
-  return () => query.removeEventListener("change", notify);
+  const queries = [twoColumns, threeColumns].map(query => window.matchMedia(query));
+  queries.forEach(query => query.addEventListener("change", notify));
+  return () => queries.forEach(query => query.removeEventListener("change", notify));
 }
 
 export function FeedViewSwitch({ value, onChange }: { value: FeedView; onChange: (value: FeedView) => void }) {
-  const isWide = useSyncExternalStore(subscribeWidth, wide, () => true);
-  const views = isWide ? VIEWS : VIEWS.slice(0, 2);
+  const columns = useSyncExternalStore(subscribeWidth, columnCapacity, () => 3);
+  const views = columns === 3 ? VIEWS : VIEWS.slice(0, 2);
   const activeIndex = Math.min(VIEWS.findIndex(view => view.value === value), views.length - 1);
-  const gesture = useRef<{ id: number; startX: number; startY: number; left: number; width: number; dragging: boolean } | null>(null);
+  const gesture = useRef<{ id: number; startX: number; startY: number; startIndex: number; width: number; dragging: boolean } | null>(null);
   const suppressClick = useRef(false);
 
   function onMove(event: PointerEvent<HTMLDivElement>) {
@@ -35,7 +41,7 @@ export function FeedViewSwitch({ value, onChange }: { value: FeedView; onChange:
       event.currentTarget.setPointerCapture(event.pointerId);
       event.currentTarget.dataset.dragging = "";
     }
-    const offset = Math.max(0, Math.min((views.length - 1) * state.width, event.clientX - state.left - state.width / 2));
+    const offset = Math.max(0, Math.min((views.length - 1) * state.width, state.startIndex * state.width + dx));
     event.currentTarget.style.setProperty("--drag-x", offset + "px");
   }
 
@@ -49,7 +55,7 @@ export function FeedViewSwitch({ value, onChange }: { value: FeedView; onChange:
     if (!state.dragging) return;
     suppressClick.current = true;
     if (commit) {
-      const index = Math.max(0, Math.min(views.length - 1, Math.floor((event.clientX - state.left) / state.width)));
+      const index = Math.max(0, Math.min(views.length - 1, state.startIndex + Math.round((event.clientX - state.startX) / state.width)));
       onChange(views[index]!.value);
       group.querySelectorAll("button")[index]?.focus({ preventScroll: true });
     }
@@ -59,12 +65,17 @@ export function FeedViewSwitch({ value, onChange }: { value: FeedView; onChange:
     style={{ "--active-index": activeIndex, "--segments": views.length } as CSSProperties}
     onPointerDown={(event) => {
       if (!event.isPrimary || event.button !== 0) return;
-      const first = event.currentTarget.querySelector("button")?.getBoundingClientRect();
-      if (!first?.width) return;
+      const button = (event.target as Element).closest("button");
+      if (!button?.offsetWidth) return;
+      const index = views.findIndex(view => view.value === button.dataset.view);
+      if (index < 0) return;
       suppressClick.current = false;
-      gesture.current = { id: event.pointerId, startX: event.clientX, startY: event.clientY, left: first.left, width: first.width, dragging: false };
+      gesture.current = { id: event.pointerId, startX: event.clientX, startY: event.clientY, startIndex: index, width: button.offsetWidth, dragging: false };
     }}
     onPointerMove={onMove}
+    onPointerLeave={(event) => {
+      if (gesture.current?.id === event.pointerId && !gesture.current.dragging) gesture.current = null;
+    }}
     onPointerUp={(event) => finish(event, true)}
     onPointerCancel={(event) => finish(event, false)}
     onLostPointerCapture={(event) => {
@@ -86,10 +97,13 @@ export function FeedViewSwitch({ value, onChange }: { value: FeedView; onChange:
       onChange(views[next]!.value);
       event.currentTarget.querySelectorAll("button")[next]?.focus();
     }}>
-    {views.map((view, index) => <button key={view.value} type="button" data-view={view.value} aria-label={t(view.label)} aria-pressed={activeIndex === index}
-      onClick={() => onChange(view.value)} title={t(view.label)}>
-      <view.icon size={13} />
-      {view.value === "grid2" ? <><span className="md:hidden">{t("卡片")}</span><span className="hidden md:inline">{t(view.text)}</span></> : <span>{t(view.text)}</span>}
-    </button>)}
+    {views.map((view, index) => {
+      const label = t(view.value === "grid2" && columns === 1 ? "卡片" : view.label);
+      return <button key={view.value} type="button" data-view={view.value} aria-label={label} aria-pressed={activeIndex === index}
+        onClick={() => onChange(view.value)} title={label}>
+        <view.icon size={13} />
+        <span>{t(view.value === "grid2" && columns === 1 ? "卡片" : view.text)}</span>
+      </button>;
+    })}
   </div>;
 }

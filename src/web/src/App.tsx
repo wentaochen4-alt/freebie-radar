@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, Suspense, lazy, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlignJustify,
@@ -46,6 +46,7 @@ import { WorkspaceScopeBar } from "./components/WorkspaceScope.tsx";
 import { FeedViewSwitch } from "./components/FeedViewSwitch.tsx";
 import { SearchPage } from "./components/SearchPage.tsx";
 import { FeedToolbar } from "./components/FeedToolbar.tsx";
+import type { FeedView } from "./components/FeedViewSwitch.tsx";
 import { ActiveFilters, type FilterKey } from "./components/ActiveFilters.tsx";
 import { SourcePanel } from "./components/SourcePanel.tsx";
 import { ADMIN_AUTH_EVENT, getToken } from "./lib/auth.ts";
@@ -140,9 +141,6 @@ const SOURCE_LABEL: Record<string, string> = {
   "rss-ghxi": t("果核剥壳 · 免费软件"),
 };
 
-let SOURCE_NAMES: Record<string, string> = { ...SOURCE_LABEL };
-const sourceName = (id: string) => SOURCE_NAMES[id] ?? SOURCE_LABEL[id] ?? id;
-
 function useApi<T>(url: string | null, scope = ""): { data: T | null; loading: boolean; error: string | null; reload: () => void; update: (updater: (current: T | null) => T | null) => void } {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(Boolean(url));
@@ -186,7 +184,12 @@ function useApi<T>(url: string | null, scope = ""): { data: T | null; loading: b
     return () => ac.abort();
   }, [url, nonce, key]);
 
-  return { data: url && loadedKey === key ? data : null, loading: Boolean(url) && (loading || loadedKey !== key), error: url && loadedKey === key ? error : null, reload, update };
+  return useMemo(() => ({
+    data: url && loadedKey === key ? data : null,
+    loading: Boolean(url) && (loading || loadedKey !== key),
+    error: url && loadedKey === key ? error : null,
+    reload, update,
+  }), [url, loadedKey, key, data, loading, error, reload, update]);
 }
 
 type ChannelsPayload = { channels: ChannelConfig[]; defaultChannels: ChannelConfig[] | null; version: number; error: string | null };
@@ -409,7 +412,11 @@ export function App() {
 
   const boot = useBootstrap();
   const bootData = boot.data;
-  useEffect(() => { boot.reload(); }, [adminAuthed, boot.reload]);
+  const previousAdmin = useRef(adminAuthed);
+  useEffect(() => {
+    if (previousAdmin.current !== adminAuthed) boot.reload();
+    previousAdmin.current = adminAuthed;
+  }, [adminAuthed, boot.reload]);
   useEffect(() => {
     const expire = () => setAdminAuthed(false);
     window.addEventListener(ADMIN_AUTH_EVENT, expire);
@@ -444,7 +451,20 @@ export function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [authHash, setAuthHash] = useState<string | null>(null);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
-  const [firstVisitNotice, setFirstVisitNotice] = useState(false);
+  const [dismissedNotice, setDismissedNotice] = useState<number | null>(null);
+  const [expectNotice] = useState(() => {
+    try {
+      const version = localStorage.getItem("radar_notice_version");
+      return version !== "off" && !(version && localStorage.getItem("radar_onboarding_seen_v" + version));
+    } catch { return true; }
+  });
+  const onboarding = bootData?.onboarding;
+  const firstVisitNotice = useMemo(() => {
+    if (!onboarding?.enabled || dismissedNotice === onboarding.version) return false;
+    try { return !localStorage.getItem("radar_onboarding_seen_v" + onboarding.version); }
+    catch { return true; }
+  }, [onboarding, dismissedNotice]);
+  const noticePending = !bootData && boot.loading && expectNotice;
   const [rssOpen, setRssOpen] = useState(false);
   /** 首次部署的聚光灯导览（独立于入站公告，见 lib/tour.ts） */
   const [tourOpen, setTourOpen] = useState(false);
@@ -469,16 +489,11 @@ export function App() {
   const canPersonalize = personalStateReady;
   const syncGuest = useCallback(() => setGuest(readGuest()), []);
 
-  // 入站公告按版本提示，不阻断首次浏览；完整说明由用户主动打开。
   useEffect(() => {
-    if (!bootData?.onboarding?.enabled) return;
-    const key = "radar_onboarding_seen_v" + bootData.onboarding.version;
-    try {
-      if (!localStorage.getItem(key)) setFirstVisitNotice(true);
-    } catch {
-      setFirstVisitNotice(true);
-    }
-  }, [bootData?.onboarding?.enabled, bootData?.onboarding?.version]);
+    if (!onboarding) return;
+    try { localStorage.setItem("radar_notice_version", onboarding.enabled ? String(onboarding.version) : "off"); }
+    catch { /* no storage */ }
+  }, [onboarding]);
 
   /**
    * 首次部署自动开始聚光灯导览（独立的 seen 键，版本自增后所有人重看一次）。
@@ -551,8 +566,8 @@ export function App() {
 
   const closeWelcome = useCallback(() => {
     setWelcomeOpen(false);
-    setFirstVisitNotice(false);
     if (bootData?.onboarding) {
+      setDismissedNotice(bootData.onboarding.version);
       try {
         localStorage.setItem("radar_onboarding_seen_v" + bootData.onboarding.version, "1");
       } catch {
@@ -604,11 +619,17 @@ export function App() {
   const [obtain, setObtain] = useState(initialFeed.obtain);
   const [kindFilter, setKindFilter] = useState(initialFeed.kindFilter);
   const [preset, setPreset] = useState(initialFeed.preset);
-  const [viewMode, setViewMode] = useState<"compact" | "grid2" | "grid3">(() => {
-    if (typeof localStorage === "undefined") return "compact";
-    const saved = localStorage.getItem("radar_view_mode");
-    return saved === "grid2" || saved === "grid3" || saved === "compact" ? saved : "compact";
+  const [presentation, setPresentation] = useState<{ mode: FeedView; retainedFeed: string | null }>(() => {
+    let mode: FeedView = "compact";
+    try {
+      const saved = localStorage.getItem("radar_view_mode");
+      if (saved === "grid2" || saved === "grid3") mode = saved;
+    } catch { /* preferences are optional */ }
+    return { mode, retainedFeed: null };
   });
+  const viewMode = presentation.mode;
+  // The switch responds in the input event; a fast reversal can interrupt the first card mount.
+  const displayed = useDeferredValue(presentation);
   const [showRowSummary, setShowRowSummary] = useState(() => {
     try { return localStorage.getItem("radar_row_summary") === "true"; } catch { return false; }
   });
@@ -631,14 +652,6 @@ export function App() {
       return next;
     });
   };
-  const updateViewMode = useCallback((m: "compact" | "grid2" | "grid3") => {
-    setViewMode(m);
-    try {
-      localStorage.setItem("radar_view_mode", m);
-    } catch {
-      /* ignore */
-    }
-  }, []);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [showAllSources, setShowAllSources] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(initialFeed.unreadOnly);
@@ -691,19 +704,6 @@ export function App() {
     setTab("ops");
     notify(t("已完成 {site} 登录并回传公开福利（Cookie 仅留本机）", { site }));
   }, [notify]);
-
-  const [, bumpNames] = useState(0);
-  useEffect(() => {
-    fetch("/api/sources")
-      .then((r) => r.json())
-      .then((d: { sources: { id: string; name: string }[] }) => {
-        const m: Record<string, string> = { ...SOURCE_LABEL };
-        for (const s of d.sources) if (s.name) m[s.id] = s.name;
-        SOURCE_NAMES = m;
-        bumpNames((n) => n + 1);
-      })
-      .catch(() => {});
-  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(search.trim()), 300);
@@ -827,6 +827,16 @@ export function App() {
   // 两边合并：上游的登录墙门禁（feedReady && !wallMode）+ 本分支的可用性判定（canPersonalize）。
   // canPersonalize 在公开站等价于 Boolean(me)，自建站恒为真 —— 否则自建站永远不发 personal=1。
   const items = useApi<{ total: number; items: Item[] }>(feedItemsUrl(feedReady && !wallMode, query, guestIds + personalizeQueryFlag(sort, personalSort, canPersonalize)), identityScope);
+  const layoutKey = identityScope + ":" + preset + ":" + query + guestIds;
+  const keepBothLayouts = displayed.retainedFeed === layoutKey && Boolean(items.data);
+  const updateViewMode = (mode: FeedView) => {
+    setPresentation(current => {
+      if (mode === current.mode) return current;
+      const switchesLayout = (mode === "compact") !== (current.mode === "compact");
+      return { mode, retainedFeed: switchesLayout && items.data ? layoutKey : current.retainedFeed };
+    });
+    try { localStorage.setItem("radar_view_mode", mode); } catch { /* preferences are optional */ }
+  };
   // A workspace is explicit; administrator authentication never replaces personal settings.
   const effectiveScope = configurationScope(workspaceScope, isPublicSite, Boolean(me));
   const rulesBase = bootData ? configurationBase(workspaceScope, isPublicSite, Boolean(me), adminReady) : null;
@@ -834,7 +844,12 @@ export function App() {
   const canConfigure = Boolean(rulesBase);
   const configScopeKey = identityScope + ":" + effectiveScope;
   const subs = useApi<{ subscriptions: Subscription[] }>(rulesBase ? rulesBase + "/subscriptions" : null, configScopeKey);
-    const sources = useApi<{ sources: Source[] }>(wallMode ? null : "/api/sources", identityScope);
+  const sources = useApi<{ sources: Source[] }>(wallMode ? null : "/api/sources", identityScope);
+  const sourceName = useMemo(() => {
+    const names = { ...SOURCE_LABEL };
+    for (const source of sources.data?.sources ?? []) if (source.name) names[source.id] = source.name;
+    return (id: string) => names[id] ?? id;
+  }, [sources.data]);
   const runs = useApi<{ runs: Run[] }>(adminReady ? "/api/runs?limit=40" : null);
   const blockRules = useApi<{ rules: BlockRule[]; totalBlocked: number; presets: BlockPreset[] }>(
     rulesBase ? rulesBase + "/block-rules" : null,
@@ -1106,7 +1121,11 @@ export function App() {
   }, [items, stats, notify, guestMode, me, syncGuest, guest, preset, unreadOnly, adminGateActive, personalStateReady]);
 
 // 访客本地隐藏 / 收藏 / 已读与本地屏蔽词在客户端生效；登录用户由服务端按 user_item_states 过滤
-  const visible = guestMode ? selectGuestItems(items.data?.items ?? [], guest, preset, unreadOnly) : items.data?.items ?? [];
+  const visible = useMemo(
+    () => guestMode ? selectGuestItems(items.data?.items ?? [], guest, preset, unreadOnly) : items.data?.items ?? [],
+    [items.data, guestMode, guest, preset, unreadOnly],
+  );
+  const toggleRelated = useCallback((id: number) => setRelatedOpen(current => current === id ? null : id), []);
   const currentIndex = detail ? visible.findIndex((i) => i.id === detail.id) : -1;
 
   const enabledSources = (sources.data?.sources ?? []).filter((s) => s.enabled || showAllSources);
@@ -1576,6 +1595,9 @@ export function App() {
                   <div><dt>{t("全站精选")}</dt><dd>{stats.data?.totals.aiKept.toLocaleString() ?? "—"}</dd></div>
                 </dl>
               </section>
+              {noticePending && <div className="first-visit-notice notice-pending" aria-hidden="true">
+                <span className="notice-placeholder" /><span className="notice-dismiss" />
+              </div>}
               {firstVisitNotice && bootData && <section className="first-visit-notice" aria-label={t("站点公告")}>
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-solid" aria-hidden="true" />
                 <h2 className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink-700">{t(bootData.onboarding.title)}</h2>
@@ -1883,7 +1905,7 @@ export function App() {
 
               {/* 频道配置还没回来：只占位，不发请求也不显示空态 */}
               {!feedReady && (
-                <div role="status" className="flex flex-col items-center gap-3 px-6 py-20 text-center">
+                <div role="status" className="feed-pending flex flex-col items-center gap-3 px-6 py-20 text-center">
                   <Loader2 size={18} className="animate-spin text-ink-300" />
                   <p className="text-[13px] text-ink-500">{t("频道配置加载中…")}</p>
                   {/* 卡住的请求最多等 8 秒就会落到 error；这里再给一个手动出口，不必整页刷新 */}
@@ -1904,14 +1926,14 @@ export function App() {
                   {t("加载失败：")}{items.error} <button type="button" onClick={items.reload} className="ml-2 underline">{t("重新加载")}</button>
                 </div>
               )}
-              {items.loading && !visible.length && <div role="status" aria-label={t("资源加载中")} className="divide-y divide-ink-100">
-                {Array.from({ length: 5 }, (_, index) => <div key={index} className="flex items-center gap-4 px-6 py-5">
+              {items.loading && !visible.length && <div role="status" aria-label={t("资源加载中")} className="feed-pending divide-y divide-ink-100">
+                {Array.from({ length: 9 }, (_, index) => <div key={index} className="flex items-center gap-4 px-6 py-5">
                   <div className="h-4 w-9 rounded bg-ink-100" /><div className="flex-1 space-y-2"><div className="h-3 w-2/3 rounded bg-ink-100" /><div className="h-2.5 w-1/3 rounded bg-ink-100" /></div>
                 </div>)}
               </div>}
 
-              {viewMode === "compact" ? (
-                <div key={`compact-${preset}`} className="list-enter">
+              {(displayed.mode === "compact" || keepBothLayouts) && (
+                <div key={`compact-${preset}`} className="feed-layout list-enter" hidden={displayed.mode !== "compact"}>
                   {visible.map((item) => (
                     <Fragment key={item.id}>
                       <CompactRow
@@ -1925,7 +1947,7 @@ export function App() {
                         onQuickBlock={setQuickBlock}
                         onCopyCode={copyCode}
                         expanded={relatedOpen === item.id}
-                        onToggleRelated={(id) => setRelatedOpen((cur) => (cur === id ? null : id))}
+                        onToggleRelated={toggleRelated}
                       />
                       {relatedOpen === item.id && relatedMap[item.id] ? (
                         <div className="pop-enter border-b border-ink-100 bg-surface-hover px-3.5 py-2 sm:px-6">
@@ -1955,12 +1977,14 @@ export function App() {
                     </Fragment>
                   ))}
                 </div>
-              ) : (
+              )}
+              {(displayed.mode !== "compact" || keepBothLayouts) && (
                 <div
-                  key={`grid-${preset}-${viewMode}`}
+                  hidden={displayed.mode === "compact"}
+                  key={`grid-${preset}`}
                   className={
-                    "list-enter " +
-                    (viewMode === "grid3"
+                    "feed-layout list-enter " +
+                    (displayed.mode === "grid3"
                       ? "grid grid-cols-1 gap-3.5 px-3.5 py-3 md:grid-cols-2 xl:grid-cols-3 sm:px-6 sm:py-4"
                       : "grid grid-cols-1 gap-3.5 px-3.5 py-3 md:grid-cols-2 sm:px-6 sm:py-4")
                   }
@@ -1977,7 +2001,7 @@ export function App() {
                       onCopyCode={copyCode}
                       expanded={relatedOpen === item.id}
                       relatedItems={relatedOpen === item.id ? relatedMap[item.id] : undefined}
-                      onToggleRelated={(id) => setRelatedOpen((cur) => (cur === id ? null : id))}
+                      onToggleRelated={toggleRelated}
                     />
                   ))}
                 </div>

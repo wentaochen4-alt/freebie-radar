@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Ban,
@@ -165,7 +165,7 @@ function MetaSep({ className = "" }: { className?: string }) {
 }
 
 /** 默认的精致紧凑列表行：在纯白面板里用 1px 细线分隔，扫货效率最高。 */
-export function CompactRow({
+export const CompactRow = memo(function CompactRow({
   item,
   sourceName,
   selected,
@@ -365,7 +365,7 @@ export function CompactRow({
       </div>
     </div>
   );
-}
+});
 
 function CoverImage({
   src,
@@ -398,7 +398,7 @@ function CoverImage({
 }
 
 /** 网格卡片视图（支持 2列 / 3列与封面图，无图条目保持紧凑纯文字卡片） */
-export function ItemCard({
+export const ItemCard = memo(function ItemCard({
   item,
   sourceName,
   onPatch,
@@ -636,7 +636,7 @@ export function ItemCard({
       </div>
     </article>
   );
-}
+});
 
 /** 右侧滑出详情抽屉（按 Esc 关闭，↑/↓ 可在列表上下切换） */
 export function ItemDetailDrawer({

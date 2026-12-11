@@ -149,3 +149,10 @@ html[data-theme="dark"] .workspace-shell {
 @media (forced-colors: active) {
   .feed-view-switch button[aria-pressed="true"], .channel-nav button[aria-pressed="true"] { outline: 1px solid Highlight; outline-offset: -2px; }
 }
+
+/* Keep the footer below incoming results, then return it to the natural end of the list. */
+.feed-pending { min-height: 100svh; }
+.notice-pending .notice-placeholder { flex: 1; max-width: 10em; height: .7em; border-radius: .3em; background: var(--radar-line); }
+.feed-layout[hidden] { display: none; }
+.feed-layout .resource-row { content-visibility: auto; contain-intrinsic-block-size: auto 82px; }
+.feed-layout article.panel { content-visibility: auto; contain-intrinsic-block-size: auto 220px; }
