@@ -5,6 +5,7 @@ import { installAuthFetch } from "./lib/auth.ts";
 import { applyDocumentLang, t } from "./lib/i18n.ts";
 import { initTheme } from "./lib/theme.ts";
 import "./styles.css";
+import "./radar.css";
 
 // 所有请求自动带上管理密码（若已登录）
 installAuthFetch();

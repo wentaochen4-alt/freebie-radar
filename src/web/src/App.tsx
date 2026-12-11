@@ -1260,21 +1260,15 @@ export function App() {
       {/* 左侧连续导轨（移动端为顶部收拢区） */}
       <aside className="workspace-rail w-full shrink-0 border-b border-ink-200 bg-canvas/70 px-3.5 py-3 lg:flex lg:w-[240px] lg:flex-col lg:gap-4 lg:border-r lg:border-b-0 lg:bg-canvas lg:px-3 lg:py-4">
         {/* 品牌行：说明/RSS/GitHub/导出/刷新 全部收进这一行，省掉整条第二栏 */}
-        <div className="flex items-center justify-between gap-2 px-1">
+        <div className="radar-brandbar flex items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2">
-            <a href="https://aiyo.online/" className="flex items-center gap-1.5 text-ink-950 hover:text-accent" aria-label={t("回到 aiyo 主页")}>
+            <a href="https://aiyo.online/" className="radar-wordmark flex items-center gap-1.5 text-ink-950 hover:text-accent" aria-label={t("回到 aiyo 主页")}>
               <svg viewBox="0 0 100 120" className="h-[22px] w-[18px] shrink-0" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M32 33C22 19 24 5 30 5c6 0 11 15 12 24M57 29C58 12 65 2 70 6c5 5 0 20-5 29"/><path d="M27 48c-8-4-10-15-2-19 3-7 12-8 17-3 7-7 17-4 20 1 11-2 17 6 14 14 5 6 1 15-6 17l-1 16c14-3 22 6 22 18v18H78V98H53v12H40V84L27 74Z"/><path d="M28 52c9 9 26 11 39 2M42 70v18M78 80l7-7"/><path d="m42 43 1 1m16-1 1 1" strokeWidth="5"/><path d="m47 51 4 2 4-2"/></svg>
               <span className="text-[17px] font-bold tracking-[-0.04em]">aiyo<span className="text-accent">.</span></span>
             </a>
             <h1 className="shrink-0 whitespace-nowrap border-l border-ink-200 pl-2 text-[14px] font-semibold tracking-tight text-ink-950">{t("薅羊毛")}</h1>
           </div>
-          <span className="hidden font-mono text-[11px] tabular-nums text-ink-400 lg:inline">
-            {stats.data?.totals.aiKept ?? "—"} {t("精选")}
-          </span>
           <div className="mobile-toolbar flex items-center gap-1 lg:hidden">
-            <button type="button" onClick={() => setWelcomeOpen(true)} className={ICON_BTN} title={t("站点说明与使用提示")}>
-              <BookOpen size={14} />
-            </button>
             <span className="flex items-center gap-1" data-tour="appearance">
               {themeNode}
               {langNode}
@@ -1282,14 +1276,13 @@ export function App() {
             <details className="feed-more">
               <summary aria-label={t("更多工具")} title={t("更多工具")} data-tour="rss"><MoreHorizontal size={16} aria-hidden="true" /></summary>
               <div className="feed-more-menu">
+                <button type="button" onClick={refreshAll}><RefreshCw size={14} className={items.loading ? "animate-spin" : ""} /> {t("刷新数据")}</button>
+                <button type="button" onClick={() => setWelcomeOpen(true)}><BookOpen size={14} /> {t("站点说明与使用提示")}</button>
                 <button type="button" onClick={() => setRssOpen(true)}><Globe2 size={14} /> {t("RSS 订阅")}</button>
                 <a href={REPO_URL} target="_blank" rel="noreferrer"><Github size={14} /> GitHub</a>
                 {tab === "feed" && exportUrl && <a href={exportUrl}><Download size={14} /> {t("导出 Markdown")}</a>}
               </div>
             </details>
-            <button type="button" onClick={refreshAll} className={ICON_BTN} title={t("刷新数据")}>
-              <RefreshCw size={14} className={items.loading ? "animate-spin" : ""} />
-            </button>
           </div>
         </div>
 
@@ -1484,7 +1477,7 @@ export function App() {
       {/* 右侧纯白主工作区 */}
       <div className="flex min-w-0 flex-1 flex-col bg-surface">
         {/* 桌面 48px 顶栏 */}
-        <header className="sticky top-0 z-20 hidden h-12 items-center justify-between gap-4 border-b border-ink-200 bg-surface/95 px-6 backdrop-blur-sm lg:flex">
+        <header className="radar-topbar sticky top-0 z-20 hidden h-12 items-center justify-between gap-4 border-b border-ink-200 bg-surface/95 px-6 backdrop-blur-sm lg:flex">
           <div className="flex min-w-0 items-center gap-2 text-[13px]">
             <span className="text-ink-500">{tab === "me" || ((tab === "rules" || tab === "push") && effectiveScope === "personal") ? t("个人空间") : ADMIN_TABS.has(tab) || tab === "admin" ? t("管理工作台") : t("公开内容")}</span>
             <ChevronRight size={12} className="text-ink-300" />
@@ -1492,18 +1485,14 @@ export function App() {
           </div>
 
           <div className="flex shrink-0 items-center gap-3 text-[12px] text-ink-500">
-            {tab === "feed" && <><span className="font-mono tabular-nums">
-              24h <strong className="font-semibold text-ink-900">+{stats.data?.totals.last24h ?? "—"}</strong>
-            </span>
-            <a
+            {tab === "feed" && <a
               href={exportUrl ?? undefined}
               className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-950"
               title={t("按当前筛选导出 Markdown")}
               aria-label={t("按当前筛选导出 Markdown")}
             >
               <Download size={14} />
-            </a>
-            </>}
+            </a>}
             <button
               type="button"
               onClick={refreshAll}
@@ -1559,6 +1548,18 @@ export function App() {
 
           {tab === "feed" && (
             <>
+              <section className="radar-mast" aria-labelledby="radar-heading">
+                <div className="radar-mast-copy">
+                  <h2 key={preset} id="radar-heading">{presets.find((entry) => entry.key === preset)?.label ?? t("资源流")}</h2>
+                  <dl className="radar-metrics" aria-label={t("全站统计")}>
+                    <div><dt>{t("全站 24 小时新增")}</dt><dd>{stats.data ? `+${stats.data.totals.last24h.toLocaleString()}` : "—"}</dd></div>
+                    <div><dt>{t("全站精选")}</dt><dd>{stats.data?.totals.aiKept.toLocaleString() ?? "—"}</dd></div>
+                  </dl>
+                </div>
+                <div className="radar-lens" aria-hidden="true">
+                  <div className="radar-face"><span key={preset} className="radar-trace" /></div>
+                </div>
+              </section>
               {firstVisitNotice && bootData && <section className="first-visit-notice" aria-label={t("站点公告")}>
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-solid" aria-hidden="true" />
                 <h2 className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink-700">{t(bootData.onboarding.title)}</h2>
@@ -1566,7 +1567,7 @@ export function App() {
                 <button type="button" className="notice-dismiss" aria-label={t("收起站点公告")} onClick={closeWelcome}><X size={15} /></button>
               </section>}
               {/* 移动端：频道胶囊 + 筛选/视图压成一行，省掉两条整行按钮 */}
-              <div className="flex items-stretch border-b border-ink-100 bg-surface">
+              <div className="radar-channel-bar flex items-stretch border-b border-ink-100 bg-surface">
                 <div ref={channelRef} onScroll={syncChannelScroll} className="channel-nav no-scrollbar min-w-0 flex-1" role="group" aria-label={t("内容频道")} data-tour="channels">
                   {channelTabs.map((p) => (
                     <button
