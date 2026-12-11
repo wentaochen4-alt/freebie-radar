@@ -152,3 +152,8 @@ test("个人状态的写入落点必须与读取口径一致", () => {
   assert.equal(personalStateWritePath(false).item(7), "/api/self/items/7");
   assert.equal(personalStateWritePath(false).batch, "/api/self/items/batch");
 });
+test("synchronizing feed filters preserves an active external search URL", () => {
+  const hash = "#search?q=OpenAI&sources=a%2Cb";
+  assert.equal(tabUrl("/", "?preset=free", "search", hash), "/?preset=free" + hash);
+  assert.equal(tabUrl("/", "?preset=free", "feed", hash), "/?preset=free");
+});

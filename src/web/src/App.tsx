@@ -1,3 +1,4 @@
+import { ActionMenu } from "./components/ActionMenu.tsx";
 import { Fragment, Suspense, lazy, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
@@ -663,6 +664,7 @@ export function App() {
   const [searchSeed, setSearchSeed] = useState<{ q: string; sources: string[] }>(() =>
     readSearchState(typeof location === "undefined" ? "" : location.hash),
   );
+  const [searchRevision, setSearchRevision] = useState(0);
 
   useEffect(() => {
     const onSlash = (e: KeyboardEvent) => {
@@ -910,7 +912,9 @@ export function App() {
       // 用户的自建频道这时还没认出来，回落会把它当成不存在。
       // 就绪后必须校验：已删除的旧 key 原样发给服务端，只会被当成「未知 preset」退化成全站流。
       const next = readFeedState(location.search, channels, { resolveUnknownPreset: channelsStatus === "ready" });
-      setTab(readTab(location.hash)); setWorkspaceScope(readWorkspaceScope(location.search));
+      const nextTab = readTab(location.hash);
+      if (nextTab === "search") setSearchSeed(readSearchState(location.hash));
+      setTab(nextTab); setWorkspaceScope(readWorkspaceScope(location.search));
       applyFeedState(next);
       closeOverlays();
     };
@@ -931,15 +935,30 @@ export function App() {
     setFeedSynced(true);
   }, [channelsStatus, channels, feedSynced, preset, initialFeed.preset]);
 
+  const lastFeedUrlWrite = useRef(0);
   useEffect(() => {
     // 只在真正拿到运行时配置、并且地址栏已按它重读之后才回写地址栏：
     // 配置未回来时同步会把回落 preset 写进 URL；加载失败时 URL 原样保留（R1），等重试成功再校验。
     if (channelsStatus !== "ready" || !feedSynced) return;
-    const p = new URLSearchParams(writeFeedSearch(location.search, feedState));
-    if (workspaceScope === "site") p.set("workspace", "site"); else p.delete("workspace");
-    const search = p.toString();
-    const url = tabUrl(location.pathname, search ? "?" + search : "", tab);
-    if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, "", url);
+    const syncUrl = () => {
+      const p = new URLSearchParams(writeFeedSearch(location.search, feedState));
+      if (workspaceScope === "site") p.set("workspace", "site"); else p.delete("workspace");
+      const search = p.toString();
+      const url = tabUrl(location.pathname, search ? "?" + search : "", tab, location.hash);
+      if (url === location.pathname + location.search + location.hash) return;
+      history.replaceState(history.state, "", url);
+      lastFeedUrlWrite.current = Date.now();
+    };
+    // WebKit 会拒绝 10 秒内超过 100 次的 history 写入；只合并地址更新，筛选立即生效。
+    const delay = lastFeedUrlWrite.current + 150 - Date.now();
+    if (delay <= 0) { syncUrl(); return; }
+    const timer = window.setTimeout(syncUrl, delay);
+    // 切去地址栏复制链接时，先写入最后一次调整。
+    window.addEventListener("blur", syncUrl, { once: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("blur", syncUrl);
+    };
   }, [feedState, tab, workspaceScope, channelsStatus, feedSynced]);
   const detailId = detail?.id;
   useEffect(() => {
@@ -958,7 +977,7 @@ export function App() {
 
   const patch = useCallback(
     async (id: number, body: Record<string, unknown>) => {
-      if (!bootData) { notify(t("站点配置加载中，请稍后重试")); return; }
+      if (!bootData) throw new Error(t("站点配置加载中，请稍后重试"));
       // 公开站未登录：只改本机 localStorage，不发请求，谁也不影响
       if (guestMode) {
         guestPatch(id, body as { starred?: boolean; read?: boolean; status?: string });
@@ -976,14 +995,12 @@ export function App() {
       // 自建站配了 ADMIN_TOKEN 且还没解锁：/api/self 必回 401。直接给一句能执行的提示，
       // 而不是让用户点完看到一条「个人状态写入口需要管理密码」的原始报错（审查 R3-P2-4）。
       if (adminGateActive) {
-        notify(t("个人功能需要解锁管理区后才能使用（本站在自建模式下配置了管理员密码）"));
-        return;
+        throw new Error(t("个人功能需要解锁管理区后才能使用（本站在自建模式下配置了管理员密码）"));
       }
       // 必改第 6 条：开了登录的自建站上匿名访客不是站长本人 —— 服务端会 401，读侧也会清零。
       // 这里先拦一句（而不是发出一次注定失败的请求），提示必须能执行：登录或关掉登录开关。
       if (!personalStateReady) {
-        notify(t("本站已开启登录：请先登录再使用个人功能"));
-        return;
+        throw new Error(t("本站已开启登录：请先登录再使用个人功能"));
       }
       // 写入落点必须与「读」一致，规则收在 lib/feedQuery.ts 里以便测试。
       const url = personalStateWritePath(Boolean(me)).item(id);
@@ -994,8 +1011,7 @@ export function App() {
       });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
-        notify(err.error ?? t("操作失败"));
-        return;
+        throw new Error(err.error ?? t("操作失败"));
       }
       items.reload();
       stats.reload();
@@ -1004,12 +1020,21 @@ export function App() {
       // 只有当前在日报页时才真的发请求（用户不在该 tab 时 url 为 null，reload 只会推高 nonce）。
       if (tab === "digest") digestDetail.reload();
       if (detail && detail.id === id) {
-        const next = await fetch(`/api/items/${id}`).then((r) => r.json());
-        setDetail((current) => current?.id === id ? next as Item : current);
+        try {
+          const refreshed = await fetch(`/api/items/${id}`);
+          if (refreshed.ok) {
+            const next = await refreshed.json() as Item;
+            setDetail((current) => current?.id === id ? next : current);
+          }
+        } catch { /* The write succeeded. The next visit reloads the detail. */ }
       }
     },
-    [items, stats, detail, guestMode, me, syncGuest, notify, bootData, digestDetail, tab, adminGateActive, personalStateReady],
+    [items, stats, detail, guestMode, me, syncGuest, bootData, digestDetail, tab, adminGateActive, personalStateReady],
   );
+  const patchWithFeedback = useCallback(async (id: number, body: Record<string, unknown>) => {
+    try { await patch(id, body); }
+    catch (cause) { notify(cause instanceof Error && cause.message ? cause.message : t("操作失败")); }
+  }, [patch, notify]);
 
   const addRule = useCallback(
     async (pattern: string, mode: "keyword" | "regex", scope: string) => {
@@ -1020,6 +1045,11 @@ export function App() {
         notify(t("已在本机屏蔽「{pattern}」", { pattern }));
         items.reload();
         return;
+      }
+      if (!rulesBase) {
+        if (!bootData) throw new Error(t("站点配置加载中，请稍后重试"));
+        if (adminGateActive) throw new Error(t("个人功能需要解锁管理区后才能使用（本站在自建模式下配置了管理员密码）"));
+        throw new Error(t("站点设置仅管理员可修改，普通账号不会获得管理权限。"));
       }
       const ruleUrl = rulesBase + "/block-rules";
       const res = await fetch(ruleUrl, {
@@ -1039,7 +1069,7 @@ export function App() {
       setBlockedPreview(null);
       setRelatedMap({});
     },
-    [blockRules, items, stats, notify, guestMode, rulesBase, syncGuest],
+    [blockRules, items, stats, notify, guestMode, rulesBase, syncGuest, bootData, adminGateActive],
   );
 
   const quickBlockAdd = useCallback(
@@ -1163,6 +1193,10 @@ export function App() {
     if (targetScope === "site") p.set("workspace", "site"); else p.delete("workspace");
     const queryString = p.toString();
     const url = tabUrl(location.pathname, queryString ? "?" + queryString : "", key);
+    if (key === "search") {
+      if (tab === "search") return;
+      setSearchSeed({ q: "", sources: [] });
+    }
     if (url !== location.pathname + location.search + location.hash) history.pushState(history.state, "", url);
     if (key === "admin") setWorkspaceScope("site");
     applyFeedState(nextFeed); closeOverlays(); setTab(key);
@@ -1289,7 +1323,7 @@ export function App() {
       showAllSources={showAllSources}
       onToggleShowAll={() => setShowAllSources((v) => !v)}
       collapsedGroups={collapsedGroups}
-      onToggleGroup={(key) => setCollapsedGroups((m) => ({ ...m, [key]: !m[key] }))}
+      onSetGroupCollapsed={(key, collapsed) => setCollapsedGroups((m) => ({ ...m, [key]: collapsed }))}
     />
   );
 
@@ -1313,7 +1347,7 @@ export function App() {
               {themeNode}
               {langNode}
             </span>
-            <details className="feed-more">
+            <ActionMenu>
               <summary aria-label={t("更多工具")} title={t("更多工具")} data-tour="rss"><MoreHorizontal size={16} aria-hidden="true" /></summary>
               <div className="feed-more-menu">
                 <button type="button" onClick={refreshAll}><RefreshCw size={14} className={items.loading ? "animate-spin" : ""} /> {t("刷新数据")}</button>
@@ -1322,7 +1356,7 @@ export function App() {
                 <a href={REPO_URL} target="_blank" rel="noreferrer"><Github size={14} /> GitHub</a>
                 {tab === "feed" && exportUrl && <a href={exportUrl}><Download size={14} /> {t("导出 Markdown")}</a>}
               </div>
-            </details>
+            </ActionMenu>
           </div>
         </div>
 
@@ -1408,12 +1442,14 @@ export function App() {
             type="button"
             onClick={() => {
               // 不再开抽屉：外部检索有自己的页面，这里只把当前关键词带过去
-              const word = debounced.trim();
-              history.replaceState(null, "", searchUrl(location.pathname, location.search, word, []));
+              const word = search.trim();
+              const url = searchUrl(location.pathname, location.search, word, []);
+              if (url !== location.pathname + location.search + location.hash) history.pushState(history.state, "", url);
               setSearchSeed({ q: word, sources: [] });
+              setSearchRevision(value => value + 1);
               setTab("search");
             }}
-            disabled={!debounced.trim()}
+            disabled={!search.trim()}
             title={t("外部资源检索（第三方来源，未经验证）")}
             aria-label={t("外部资源检索")}
             className="shrink-0 rounded-md border border-ink-200 bg-surface p-1.5 text-ink-400 transition-colors hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
@@ -1942,7 +1978,7 @@ export function App() {
                         showSummary={showRowSummary}
                         sourceName={sourceName}
                         selected={detail?.id === item.id}
-                        onPatch={patch}
+                        onPatch={patchWithFeedback}
                         onOpen={setDetail}
                         onQuickBlock={setQuickBlock}
                         onCopyCode={copyCode}
@@ -1995,7 +2031,7 @@ export function App() {
                       key={item.id}
                       item={item}
                       sourceName={sourceName}
-                      onPatch={patch}
+                      onPatch={patchWithFeedback}
                       onOpen={setDetail}
                       onQuickBlock={setQuickBlock}
                       onCopyCode={copyCode}
@@ -2028,7 +2064,7 @@ export function App() {
 
           {tab === "search" && (
             <SearchPage
-              key={`${searchSeed.q}|${searchSeed.sources.join(",")}`}
+              key={`${searchRevision}|${searchSeed.q}|${searchSeed.sources.join(",")}`}
               initialQuery={searchSeed.q}
               initialSources={searchSeed.sources}
             />
@@ -2096,7 +2132,7 @@ export function App() {
                 digestDetail.reload();
               }}
               sourceName={sourceName}
-              onPatch={patch}
+              onPatch={patchWithFeedback}
               onOpen={setDetail}
               onQuickBlock={setQuickBlock}
               onCopyCode={copyCode}
@@ -2386,7 +2422,7 @@ export function App() {
           onPrev={() => currentIndex > 0 && setDetail(visible[currentIndex - 1] ?? null)}
           onNext={() => currentIndex >= 0 && currentIndex < visible.length - 1 && setDetail(visible[currentIndex + 1] ?? null)}
           onClose={() => setDetail(null)}
-          onPatch={patch}
+          onPatch={patchWithFeedback}
           onClassificationSave={adminReady ? async (id, update) => {
             const response = await fetch(`/api/admin/items/${id}/classification`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(update) });
             const result = await response.json() as { error?: string };
@@ -2409,6 +2445,7 @@ export function App() {
           item={quickBlock}
           sourceName={sourceName}
           onClose={() => setQuickBlock(null)}
+          localRules={guestMode}
           onIgnoreOne={(id) => patch(id, { status: "ignored" })}
           onAddRule={quickBlockAdd}
         />

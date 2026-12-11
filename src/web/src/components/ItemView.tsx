@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { KIND_LABEL, OBTAIN_HINT, OBTAIN_LABEL, categoryLabelForKind, expiresLabel, extractBlockCandidates, timeAgo } from "../lib/sources.ts";
 import type { Item } from "../types.ts";
+import { Dialog } from "./Dialog.tsx";
 import { ItemClassificationEditor, type ClassificationPatch } from "./ItemClassificationEditor.tsx";
 import { t } from "../lib/i18n.ts";
 import { useNow } from "../lib/clock.ts";
@@ -950,35 +951,55 @@ export function ItemDetailDrawer({
 export function QuickBlockModal({
   item,
   sourceName,
+  localRules,
   onClose,
   onIgnoreOne,
   onAddRule,
 }: {
   item: Item;
   sourceName: (id: string) => string;
+  localRules: boolean;
   onClose: () => void;
-  onIgnoreOne: (id: number) => void;
+  onIgnoreOne: (id: number) => Promise<void>;
   onAddRule: (pattern: string, scope: string) => Promise<void>;
 }) {
   const candidates = extractBlockCandidates(item.title);
   const [pattern, setPattern] = useState(candidates[0] ?? "");
   const [scope, setScope] = useState("all");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  async function runAction(action: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+      if (mounted.current) onClose();
+    } catch (cause) {
+      if (mounted.current) setError(cause instanceof Error && cause.message ? cause.message : t("操作失败"));
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
 
   return (
-    <div
-      className="backdrop-enter fixed inset-0 z-50 flex items-end justify-center bg-overlay backdrop-blur-[1px] sm:items-center sm:p-4"
-      onClick={onClose}
+    <Dialog
+      label={t("屏蔽处理")}
+      onClose={onClose}
+      className="max-w-md! rounded-xl! max-sm:top-auto! max-sm:mb-0! max-sm:w-full! max-sm:rounded-b-none!"
     >
       <div
         className="sheet-enter sm:pop-enter panel max-h-[90vh] w-full max-w-md overflow-y-auto rounded-b-none rounded-t-xl p-4 sm:rounded-xl sm:p-5"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2 text-[14px] font-semibold text-ink-950">
             <ShieldAlert size={16} className="text-alert" /> {t("屏蔽处理")}
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-ink-500 hover:bg-ink-100">
+          <button type="button" aria-label={t("关闭")} onClick={onClose} className="rounded-lg p-1 text-ink-500 hover:bg-ink-100">
             <X size={15} />
           </button>
         </div>
@@ -995,6 +1016,7 @@ export function QuickBlockModal({
                 <button
                   key={c}
                   type="button"
+                  aria-pressed={pattern === c}
                   onClick={() => setPattern(c)}
                   className={
                     "rounded-lg border px-2 py-1 text-[12px] transition-colors " +
@@ -1010,10 +1032,11 @@ export function QuickBlockModal({
           </div>
 
           <div>
-            <label className="mb-1 block text-[12px] text-ink-500">
-              {t("屏蔽关键词（命中该词的新老条目都会隐藏，且不推 Telegram）")}
+            <label htmlFor="quick-block-keyword" className="mb-1 block text-[12px] text-ink-500">
+              {localRules ? t("屏蔽关键词") : t("屏蔽关键词（命中该词的新老条目都会隐藏，且不推 Telegram）")}
             </label>
             <input
+              id="quick-block-keyword"
               value={pattern}
               onChange={(e) => setPattern(e.target.value)}
               placeholder={t("输入要屏蔽的关键词…")}
@@ -1021,7 +1044,7 @@ export function QuickBlockModal({
             />
           </div>
 
-          <div className="flex flex-col gap-2 text-[12px] sm:flex-row">
+          {localRules ? <p className="text-[12px] text-ink-500">{t("屏蔽规则仅保存在本机，对全部来源生效。")}</p> : <div className="flex flex-col gap-2 text-[12px] sm:flex-row">
             {[
               { key: "all", label: t("全部来源屏蔽") },
               { key: item.source_id, label: t("仅对「{name}」生效", { name: sourceName(item.source_id) }) },
@@ -1029,6 +1052,7 @@ export function QuickBlockModal({
               <button
                 key={o.key}
                 type="button"
+                aria-pressed={scope === o.key}
                 onClick={() => setScope(o.key)}
                 className={
                   "flex-1 truncate rounded-lg border px-2.5 py-2.5 text-left transition-colors sm:py-2 " +
@@ -1040,31 +1064,22 @@ export function QuickBlockModal({
                 {o.label}
               </button>
             ))}
-          </div>
+          </div>}
 
+          {error && <p role="alert" className="text-[12px] text-alert">{error}</p>}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 pb-[env(safe-area-inset-bottom)]">
             <button
               type="button"
-              onClick={() => {
-                onIgnoreOne(item.id);
-                onClose();
-              }}
-              className="rounded-lg border border-ink-200 px-3 py-2 text-[12px] text-ink-600 hover:bg-ink-100"
+              disabled={busy}
+              onClick={() => runAction(() => onIgnoreOne(item.id))}
+              className="rounded-lg border border-ink-200 px-3 py-2 text-[12px] text-ink-600 hover:bg-ink-100 disabled:opacity-40"
             >
               {t("仅隐藏这一条")}
             </button>
             <button
               type="button"
               disabled={!pattern.trim() || busy}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  await onAddRule(pattern.trim(), scope);
-                  onClose();
-                } finally {
-                  setBusy(false);
-                }
-              }}
+              onClick={() => runAction(() => onAddRule(pattern.trim(), localRules ? "all" : scope))}
               className="rounded-lg bg-alert-solid px-4 py-2 text-[12px] font-medium text-on-solid transition-colors hover:bg-alert-solid disabled:opacity-40"
             >
               {t("加入屏蔽规则")}
@@ -1072,6 +1087,6 @@ export function QuickBlockModal({
           </div>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }

@@ -43,6 +43,7 @@ export function SearchPage({
 }) {
   const [input, setInput] = useState(initialQuery);
   const [submitted, setSubmitted] = useState(initialQuery.trim());
+  const [requestId, setRequestId] = useState(0);
   const [sources, setSources] = useState<string[]>(initialSources);
   const [providers, setProviders] = useState<ProviderRow[] | null>(null);
   const [recent, setRecent] = useState<string[]>(() => readRecent());
@@ -60,19 +61,19 @@ export function SearchPage({
   }, [submitted]);
 
   const enabled = useMemo(() => (providers ?? []).filter((p) => p.enabled), [providers]);
-  const { statuses, done, error, running } = useExternalSearch(submitted, { providers: sources });
+  const { statuses, done, error, running } = useExternalSearch(submitted, { providers: sources, requestId });
 
   function submit(next: string, nextSources: string[] = sources) {
     const word = next.trim();
+    if (word && word === submitted) setRequestId(id => id + 1);
     setSubmitted(word);
     setInput(word);
     history.replaceState(null, "", searchUrl(location.pathname, location.search, word, nextSources));
   }
 
-  function toggleSource(id: string) {
-    const next = sources.includes(id) ? sources.filter((s) => s !== id) : [...sources, id];
+  function changeSources(next: string[]) {
     setSources(next);
-    if (submitted) history.replaceState(null, "", searchUrl(location.pathname, location.search, submitted, next));
+    history.replaceState(null, "", searchUrl(location.pathname, location.search, submitted, next));
   }
 
   const total = statuses.reduce((n, s) => n + s.hits.length, 0);
@@ -110,7 +111,7 @@ export function SearchPage({
           <button
             type="button"
             onClick={() => {
-              setInput("");
+              submit("");
               inputRef.current?.focus();
             }}
             className="shrink-0 rounded p-1 text-ink-400 hover:bg-ink-100"
@@ -121,7 +122,8 @@ export function SearchPage({
         ) : null}
         <button
           type="submit"
-          className="shrink-0 rounded-md bg-accent px-3 py-1.5 text-[12px] font-medium text-white transition-opacity hover:opacity-90"
+          disabled={!input.trim()}
+          className="disabled:opacity-50 shrink-0 rounded-md bg-accent px-3 py-1.5 text-[12px] font-medium text-white transition-opacity hover:opacity-90"
         >
           {t("搜索")}
         </button>
@@ -132,10 +134,7 @@ export function SearchPage({
           <span className="text-ink-400">{t("来源")}</span>
           <button
             type="button"
-            onClick={() => {
-              setSources([]);
-              if (submitted) history.replaceState(null, "", searchUrl(location.pathname, location.search, submitted, []));
-            }}
+            onClick={() => changeSources([])}
             className={
               "rounded-full border px-2 py-0.5 transition-colors " +
               (sources.length === 0 ? "border-accent bg-accent/10 text-accent" : "border-ink-200 text-ink-500 hover:border-accent")
@@ -149,7 +148,7 @@ export function SearchPage({
               <button
                 key={p.id}
                 type="button"
-                onClick={() => toggleSource(p.id)}
+                onClick={() => changeSources(on ? sources.filter(id => id !== p.id) : [...sources, p.id])}
                 className={
                   "rounded-full border px-2 py-0.5 transition-colors " +
                   (on ? "border-accent bg-accent/10 text-accent" : "border-ink-200 text-ink-500 hover:border-accent")
@@ -167,7 +166,10 @@ export function SearchPage({
           <Loader2 size={12} className="animate-spin text-accent" />
           {t("已完成 {n}/{m} 个源", { n: statuses.length, m: Math.max(done?.providers ?? statuses.length, statuses.length) })}
           {total > 0 ? ` · ${t("{n} 条结果", { n: total })}` : ""}
-      {finished && statuses.length ? (
+        </div>
+      ) : null}
+
+      {finished ? (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-ink-200 pt-2 text-[11px] text-ink-400">
           <span>{t("已完成 {n}/{m} 个源", { n: statuses.length, m: done?.providers ?? statuses.length })}</span>
           <span>·</span>
@@ -180,9 +182,6 @@ export function SearchPage({
           >
             {t("重新查询")}
           </button>
-        </div>
-      ) : null}
-
         </div>
       ) : null}
 
@@ -225,9 +224,6 @@ export function SearchPage({
         <p className="py-4 text-center text-[12px] text-red-600">{error || t("外部检索没有可用来源")}</p>
       ) : null}
 
-      {done && done.existing > 0 ? (
-        <p className="text-center text-[11px] text-emerald-700">{t("{n} 条结果已在库内，标绿置顶", { n: done.existing })}</p>
-      ) : null}
     </div>
   );
 }

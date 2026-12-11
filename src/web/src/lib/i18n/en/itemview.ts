@@ -63,6 +63,7 @@ export const EN_ITEMVIEW: Record<string, string> = {
   /* ---------------- 快捷屏蔽弹窗 ---------------- */
   "屏蔽处理": "Block this item",
   "点选标题关键词快速加入屏蔽：": "Pick a keyword from the title to block:",
+  "屏蔽关键词": "Block keyword",
   "屏蔽关键词（命中该词的新老条目都会隐藏，且不推 Telegram）": "Block keyword (existing and future matches stay hidden and are not pushed to Telegram)",
   "输入要屏蔽的关键词…": "Enter a keyword to block…",
   "全部来源屏蔽": "Block from all sources",

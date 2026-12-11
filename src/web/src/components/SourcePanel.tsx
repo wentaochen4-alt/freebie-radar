@@ -7,7 +7,7 @@ import type { ComponentType } from "react";
 export type SourceGroup = { key: string; label: string; sources: { id: string; name: string; items: number; interval_sec: number; enabled: boolean }[] };
 
 /** Quick views + source tree. Shared by the desktop rail and the mobile filter sheet. */
-export function SourcePanel({ views, preset, onPickPreset, grouped, source, onPickSource, showAllSources, onToggleShowAll, collapsedGroups, onToggleGroup }: {
+export function SourcePanel({ views, preset, onPickPreset, grouped, source, onPickSource, showAllSources, onToggleShowAll, collapsedGroups, onSetGroupCollapsed }: {
   views: { key: string; label: string; icon: ComponentType<{ size?: number; className?: string }> }[];
   preset: string;
   onPickPreset: (key: string) => void;
@@ -17,7 +17,7 @@ export function SourcePanel({ views, preset, onPickPreset, grouped, source, onPi
   showAllSources: boolean;
   onToggleShowAll: () => void;
   collapsedGroups: Record<string, boolean>;
-  onToggleGroup: (key: string) => void;
+  onSetGroupCollapsed: (key: string, collapsed: boolean) => void;
 }) {
   return <>
     <div className="pt-1">
@@ -62,7 +62,7 @@ export function SourcePanel({ views, preset, onPickPreset, grouped, source, onPi
         const total = group.sources.reduce((sum, item) => sum + item.items, 0);
         return (
           <div key={group.key} className="mb-1">
-            <button type="button" aria-expanded={!collapsed} onClick={() => onToggleGroup(group.key)}
+            <button type="button" aria-expanded={!collapsed} onClick={() => onSetGroupCollapsed(group.key, !collapsed)}
               className="flex w-full items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium text-ink-400 hover:text-ink-700">
               {collapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
               <span className="min-w-0 flex-1 truncate text-left">{group.label}</span>

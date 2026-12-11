@@ -8,7 +8,8 @@ export function readTab(hash: string): Tab {
   return TABS.includes(value as Tab) ? value as Tab : "feed";
 }
 
-export function tabUrl(pathname: string, search: string, tab: Tab): string {
+export function tabUrl(pathname: string, search: string, tab: Tab, currentHash = ""): string {
+  if (tab === "search" && readTab(currentHash) === "search") return pathname + search + currentHash;
   return pathname + search + (tab === "feed" ? "" : "#" + tab);
 }
 

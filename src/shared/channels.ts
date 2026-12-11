@@ -74,7 +74,7 @@ export const FREEBIE_CATEGORY_KEYS: Category[] = [
 /**
  * 出厂频道（8 条）。没有写入过 settings('channels') 时行为与改动前完全一致：
  * 查询参数由 `CHANNEL_DEFAULT_QUERY` 原样提供。
- * `free` 的 visible=false 只是「今天 tab 里没有它」，URL/API 仍按原样可用。
+ * 首个可见频道是「真福利」，也保留「全部白嫖」入口。
  */
 export const DEFAULT_CHANNELS: ChannelConfig[] = [
   // 开源项目即使免费也归「开源」频道：真福利是「能领到的东西」，不是「能用的项目」。

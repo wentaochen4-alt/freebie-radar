@@ -529,13 +529,13 @@ const itemIds = async (query: string) => {
   return { total: body.total, ids: body.items.map((item) => item.external_id).sort() };
 };
 
-test("taxonomy 默认返回 8 条出厂频道：顺序、labelStyle、free 隐藏", async () => {
+test("taxonomy 默认返回 8 条出厂频道，真福利优先且全部白嫖可见", async () => {
   const body = await readTaxonomy();
   assert.deepEqual(body.channels.map((ch) => ch.key), ["verified", "free", "offline", "news", "opensource", "deal", "info", "pan"]);
   assert.deepEqual(body.defaultChannels.map((ch) => ch.key), body.channels.map((ch) => ch.key));
   assert.equal(body.channels.find((ch) => ch.key === "news")?.labelStyle, "news");
   assert.equal(body.channels.find((ch) => ch.key === "info")?.labelStyle, "news");
-  assert.equal(body.channels.find((ch) => ch.key === "free")?.visible, false);
+  assert.equal(body.channels.find((ch) => ch.key === "free")?.visible, true);
   assert.equal(body.channels.find((ch) => ch.key === "verified")?.visible, true);
 });
 
