@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlignJustify,
@@ -742,6 +742,27 @@ export function App() {
     window.addEventListener("resize", syncChannelScroll);
     return () => { cancelAnimationFrame(frame); window.removeEventListener("resize", syncChannelScroll); };
   }, [tab, preset, channelTabs.length, syncChannelScroll]);
+
+  useLayoutEffect(() => {
+    const nav = channelRef.current;
+    if (!nav) return;
+    const active = nav.querySelector<HTMLElement>('button[aria-pressed="true"]');
+    if (!active) { delete nav.dataset.indicator; return; }
+    const position = () => {
+      nav.style.setProperty("--channel-x", active.offsetLeft + "px");
+      nav.style.setProperty("--channel-w", active.offsetWidth + "px");
+      nav.dataset.indicator = "";
+    };
+    position();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", position);
+      return () => window.removeEventListener("resize", position);
+    }
+    const observer = new ResizeObserver(position);
+    observer.observe(nav);
+    observer.observe(active);
+    return () => observer.disconnect();
+  }, [tab, preset, channelTabs]);
 
   /**
    * 把候选频道 key 归一到「当前可见频道」：热点页等入口硬编码的 key 可能在站点设置里被隐藏或删除，
@@ -1548,17 +1569,12 @@ export function App() {
 
           {tab === "feed" && (
             <>
-              <section className="radar-mast" aria-labelledby="radar-heading">
-                <div className="radar-mast-copy">
-                  <h2 key={preset} id="radar-heading">{presets.find((entry) => entry.key === preset)?.label ?? t("资源流")}</h2>
-                  <dl className="radar-metrics" aria-label={t("全站统计")}>
-                    <div><dt>{t("全站 24 小时新增")}</dt><dd>{stats.data ? `+${stats.data.totals.last24h.toLocaleString()}` : "—"}</dd></div>
-                    <div><dt>{t("全站精选")}</dt><dd>{stats.data?.totals.aiKept.toLocaleString() ?? "—"}</dd></div>
-                  </dl>
-                </div>
-                <div className="radar-lens" aria-hidden="true">
-                  <div className="radar-face"><span key={preset} className="radar-trace" /></div>
-                </div>
+              <section className="feed-overview" aria-labelledby="feed-overview-heading">
+                <h2 key={preset} id="feed-overview-heading">{presets.find((entry) => entry.key === preset)?.label ?? t("资源流")}</h2>
+                <dl className="radar-metrics" aria-label={t("全站统计")}>
+                  <div><dt>{t("全站 24 小时新增")}</dt><dd>{stats.data ? `+${stats.data.totals.last24h.toLocaleString()}` : "—"}</dd></div>
+                  <div><dt>{t("全站精选")}</dt><dd>{stats.data?.totals.aiKept.toLocaleString() ?? "—"}</dd></div>
+                </dl>
               </section>
               {firstVisitNotice && bootData && <section className="first-visit-notice" aria-label={t("站点公告")}>
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-solid" aria-hidden="true" />
