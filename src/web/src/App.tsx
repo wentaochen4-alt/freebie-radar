@@ -5,7 +5,7 @@ import {
   AlignJustify,
   Bell,
   Bot,
-  Check,
+  Star,
   ChevronDown,
   ChevronRight,
   Download,
@@ -25,7 +25,6 @@ import {
   X,
   Zap,
   Code,
-  CheckCheck,
   Flame,
   Globe,
   Newspaper,
@@ -44,7 +43,6 @@ import { AdminGate } from "./components/AdminGate.tsx";
 import { LangSwitch } from "./components/LangSwitch.tsx";
 import { ThemeSwitch } from "./components/ThemeSwitch.tsx";
 import { WorkspaceScopeBar } from "./components/WorkspaceScope.tsx";
-import { FeedViewSwitch } from "./components/FeedViewSwitch.tsx";
 import { SearchPage } from "./components/SearchPage.tsx";
 import { FeedToolbar } from "./components/FeedToolbar.tsx";
 import type { FeedView } from "./components/FeedViewSwitch.tsx";
@@ -270,7 +268,7 @@ function iconFor(key: string): typeof Sparkles {
 const SECONDARY_VIEWS: Preset[] = [
   { key: "codes", label: t("含兑换码"), icon: Zap },
   { key: "urgent", label: t("今日截止"), icon: Bell },
-  { key: "starred", label: t("我的收藏"), icon: Check },
+  { key: "starred", label: t("我的收藏"), icon: Star },
   { key: "all", label: t("全部收录"), icon: AlignJustify },
   { key: "hidden", label: t("已关闭"), icon: EyeOff },
   // 待复核：AI 判成福利但证据里没有可领取对象，公开站看不到，只有管理员能处理
@@ -318,6 +316,7 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
   const mobileNavRef = useRef<HTMLElement | null>(null);
+  const feedStart = useRef<HTMLElement | null>(null);
   const channelRef = useRef<HTMLDivElement | null>(null);
   const [channelScroll, setChannelScroll] = useState({ left: false, right: false });
   const syncChannelScroll = useCallback(() => {
@@ -658,6 +657,7 @@ export function App() {
   const [unreadOnly, setUnreadOnly] = useState(initialFeed.unreadOnly);
   /** 移动端：顶部筛选面板（含快捷视图、数据源与筛选条）展开态 */
   const [mobileFilterBar, setMobileFilterBar] = useState(false);
+  const beforeStarred = useRef<string | null>(null);
   const [advancedFilters, setAdvancedFilters] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
   /** 外部检索页的入口状态：从搜索框跳过去时带上了当前关键词 */
@@ -671,6 +671,7 @@ export function App() {
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement | null)?.isContentEditable) return;
+      if (document.querySelector('[aria-modal="true"], dialog[open]')) return;
       e.preventDefault();
       searchRef.current?.focus();
     };
@@ -689,7 +690,8 @@ export function App() {
         if (!navigator.clipboard) throw new Error("clipboard unavailable");
         await navigator.clipboard.writeText(code);
         notify(t("已复制兑换码 {code}", { code }));
-      } catch { notify(t("复制失败，请手动选择兑换码复制")); }
+        return true;
+      } catch { notify(t("复制失败，请手动选择兑换码复制")); return false; }
     },
     [notify],
   );
@@ -751,6 +753,13 @@ export function App() {
     const active = nav.querySelector<HTMLElement>('button[aria-pressed="true"]');
     if (!active) { delete nav.dataset.indicator; return; }
     const position = () => {
+      // Keep a restored or keyboard-selected channel visible without moving the page.
+      if (active.offsetLeft < nav.scrollLeft || active.offsetLeft + active.offsetWidth > nav.scrollLeft + nav.clientWidth) {
+        nav.scrollTo({
+          left: active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2,
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        });
+      }
       nav.style.setProperty("--channel-x", active.offsetLeft + "px");
       nav.style.setProperty("--channel-w", active.offsetWidth + "px");
       nav.dataset.indicator = "";
@@ -782,6 +791,7 @@ export function App() {
    * `keepFilters` 给自动回落用（当前频道被删/隐藏）：那条路径只该改 preset，不能动用户的筛选（S4）。
    */
   const switchPreset = useCallback((nextKey: string, options: { keepFilters?: boolean } = {}) => {
+    if (!options.keepFilters) setMobileFilterBar(false);
     const next = filtersAfterPresetSwitch(feedState, nextKey, channels, options.keepFilters);
     setPreset(nextKey);
     if (next.kindFilter !== undefined) setKindFilter(next.kindFilter);
@@ -791,6 +801,14 @@ export function App() {
   }, [feedState, channels]);
 
   const activeFilterCount = countAdditionalFilters(feedState);
+
+  // A sticky channel switch or a search from the rail must reveal the beginning
+  // of the new results, even if the previous list was several screens long.
+  const revealFeedStart = useCallback(() => {
+    const start = feedStart.current;
+    if (start && start.getBoundingClientRect().top < 0) start.scrollIntoView({ block: "start" });
+  }, []);
+  useLayoutEffect(revealFeedStart, [preset, debounced, source, revealFeedStart]);
 
   const resetFilters = useCallback(() => {
     setSource("");
@@ -969,11 +987,17 @@ export function App() {
       if (!res.ok) throw new Error(t("详情加载失败，请重试"));
       return await res.json() as Item;
     }).then((full) => {
-      if (!ac.signal.aborted) setDetail((current) => current?.id === detailId ? { ...current, ...full } : current);
+      if (ac.signal.aborted) return;
+      // The public detail endpoint has no knowledge of browser-local stars and read state.
+      const local = guestMode ? readGuest() : null;
+      setDetail((current) => current?.id === detailId ? {
+        ...current, ...full,
+        ...(local && { starred: local.starred.includes(detailId), read: local.read.includes(detailId) }),
+      } : current);
     }).catch((err: unknown) => { if (!ac.signal.aborted) setDetailError(String(err)); })
       .finally(() => { if (!ac.signal.aborted) setDetailLoading(false); });
     return () => ac.abort();
-  }, [detailId, detailNonce]);
+  }, [detailId, detailNonce, guestMode]);
 
   const patch = useCallback(
     async (id: number, body: Record<string, unknown>) => {
@@ -1032,7 +1056,10 @@ export function App() {
     [items, stats, detail, guestMode, me, syncGuest, bootData, digestDetail, tab, adminGateActive, personalStateReady],
   );
   const patchWithFeedback = useCallback(async (id: number, body: Record<string, unknown>) => {
-    try { await patch(id, body); }
+    try {
+      await patch(id, body);
+      if (typeof body.starred === "boolean") notify(body.starred ? t("已收藏") : t("已取消收藏"));
+    }
     catch (cause) { notify(cause instanceof Error && cause.message ? cause.message : t("操作失败")); }
   }, [patch, notify]);
 
@@ -1319,12 +1346,39 @@ export function App() {
       onPickPreset={switchPreset}
       grouped={grouped}
       source={source}
-      onPickSource={setSource}
+      onPickSource={(key) => { setSource(key); setMobileFilterBar(false); }}
       showAllSources={showAllSources}
       onToggleShowAll={() => setShowAllSources((v) => !v)}
       collapsedGroups={collapsedGroups}
       onSetGroupCollapsed={(key, collapsed) => setCollapsedGroups((m) => ({ ...m, [key]: collapsed }))}
     />
+  );
+
+  const guestSummary = isPublicSite && (guest.hidden.length > 0 || guest.starred.length > 0 || guest.read.length > 0 || guest.blocked.length > 0) && (
+    <div className="guest-summary px-2.5 py-1.5 text-[11px] leading-relaxed text-ink-600">
+      {t("本机偏好：收藏 {starred} · 已读 {read} · 已关闭 {hidden}", { starred: guest.starred.length, read: guest.read.length, hidden: guest.hidden.length })}
+      {bootData?.loginEnabled && (
+        <button
+          type="button"
+          onClick={async () => {
+            if (!me) { setAuthOpen(true); return; }
+            const r = await importGuestToAccount(guest);
+            if (r.ok) {
+              notify(t("已合并 {n} 条偏好到账号", { n: r.imported }));
+              syncGuest();
+              items.reload();
+              stats.reload();
+              blockRules.reload();
+            } else {
+              notify(r.error ?? t("合并失败"));
+            }
+          }}
+          className="ml-1 font-medium text-accent hover:underline"
+        >
+          {me ? t("合并到当前账号") : t("登录后合并")}
+        </button>
+      )}
+    </div>
   );
 
   // 登录墙：未登录访客只看得到登录页，工作台一个节点都不渲染（首屏就是登录）
@@ -1350,6 +1404,7 @@ export function App() {
             <ActionMenu>
               <summary aria-label={t("更多工具")} title={t("更多工具")} data-tour="rss"><MoreHorizontal size={16} aria-hidden="true" /></summary>
               <div className="feed-more-menu">
+                {guestSummary}
                 <button type="button" onClick={refreshAll}><RefreshCw size={14} className={items.loading ? "animate-spin" : ""} /> {t("刷新数据")}</button>
                 <button type="button" onClick={() => setWelcomeOpen(true)}><BookOpen size={14} /> {t("站点说明与使用提示")}</button>
                 <button type="button" onClick={() => setRssOpen(true)}><Globe2 size={14} /> {t("RSS 订阅")}</button>
@@ -1361,7 +1416,7 @@ export function App() {
         </div>
 
         {/* 桌面侧栏第二行：说明/RSS + 账号；移动端这两个入口已分别并入品牌行与导航行 */}
-        <div className="mt-2 hidden items-center gap-1 px-1 lg:mt-0 lg:flex">
+        <div className="radar-utilities hidden items-center gap-1 px-1 lg:flex">
           {helpRssNode}
           {githubNode}
           <span className="flex items-center gap-1" data-tour="appearance">
@@ -1371,32 +1426,6 @@ export function App() {
           <div className="ml-auto min-w-0" data-tour="account">{accountNode}</div>
         </div>
 
-        {isPublicSite && (guest.hidden.length > 0 || guest.starred.length > 0 || guest.read.length > 0 || guest.blocked.length > 0) && (
-          <div className="mt-2 rounded-md border border-ink-200 bg-surface-hover px-2.5 py-1.5 text-[11px] leading-relaxed text-ink-600">
-            {t("本机偏好：收藏 {starred} · 已读 {read} · 已关闭 {hidden}", { starred: guest.starred.length, read: guest.read.length, hidden: guest.hidden.length })}
-            {bootData?.loginEnabled && (
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!me) { setAuthOpen(true); return; }
-                  const r = await importGuestToAccount(guest);
-                  if (r.ok) {
-                    notify(t("已合并 {n} 条偏好到账号", { n: r.imported }));
-                    syncGuest();
-                    items.reload();
-                    stats.reload();
-                    blockRules.reload();
-                  } else {
-                    notify(r.error ?? t("合并失败"));
-                  }
-                }}
-                className="ml-1 font-medium text-accent hover:underline"
-              >
-                {me ? t("合并到当前账号") : t("登录后合并")}
-              </button>
-            )}
-          </div>
-        )}
         {/* 搜索框（/ 快捷键聚焦） */}
         <div className="mt-2.5 flex items-center gap-1.5 lg:mt-0" data-tour="search">
           <div className="relative min-w-0 flex-1">
@@ -1407,6 +1436,7 @@ export function App() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
               if (e.key === "Enter") { handleTab("feed", tab === "feed" ? { search: e.currentTarget.value.trim() } : { ...DEFAULT_FEED_STATE, search: e.currentTarget.value.trim() }); return; }
               if (e.key === "Escape") {
                 if (search) {
@@ -1417,6 +1447,7 @@ export function App() {
                 }
               }
             }}
+            aria-label={t("搜索资源、兑换码…")}
             placeholder={t("搜索资源、兑换码…")}
             className="h-8 w-full rounded-md border border-ink-200 bg-surface pr-8 pl-8 text-[12px] text-ink-950 transition-colors outline-none placeholder:text-ink-400 focus:border-accent"
           />
@@ -1426,6 +1457,7 @@ export function App() {
               onClick={() => {
                 setSearch("");
                 setDebounced("");
+                searchRef.current?.focus();
               }}
               className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
               title={t("清空搜索")}
@@ -1542,6 +1574,7 @@ export function App() {
             className="flex min-h-9 w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-ink-600 hover:bg-canvas-subtle"
             onClick={() => handleTab("feed", { ...DEFAULT_FEED_STATE, preset: view.key })}><view.icon size={14} />{view.label}</button>)}
         </nav>}
+        {guestSummary && <div className="hidden lg:block">{guestSummary}</div>}
         {/* 场景预设 & 数据源：桌面侧栏常驻，移动端折进主区「筛选」面板 */}
         {tab === "feed" && (
           <div className="mt-3 hidden lg:mt-0 lg:block">
@@ -1552,8 +1585,7 @@ export function App() {
 
       {/* 右侧纯白主工作区 */}
       <div className="flex min-w-0 flex-1 flex-col bg-surface">
-        {/* 桌面 48px 顶栏 */}
-        <header className="radar-topbar sticky top-0 z-20 hidden h-12 items-center justify-between gap-4 border-b border-ink-200 bg-surface/95 px-6 backdrop-blur-sm lg:flex">
+        {tab !== "feed" && <header className="radar-topbar sticky top-0 z-20 hidden h-12 items-center justify-between gap-4 border-b border-ink-200 bg-surface/95 px-6 backdrop-blur-sm lg:flex">
           <div className="flex min-w-0 items-center gap-2 text-[13px]">
             <span className="text-ink-500">{tab === "me" || ((tab === "rules" || tab === "push") && effectiveScope === "personal") ? t("个人空间") : ADMIN_TABS.has(tab) || tab === "admin" ? t("管理工作台") : t("公开内容")}</span>
             <ChevronRight size={12} className="text-ink-300" />
@@ -1561,14 +1593,6 @@ export function App() {
           </div>
 
           <div className="flex shrink-0 items-center gap-3 text-[12px] text-ink-500">
-            {tab === "feed" && <a
-              href={exportUrl ?? undefined}
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-950"
-              title={t("按当前筛选导出 Markdown")}
-              aria-label={t("按当前筛选导出 Markdown")}
-            >
-              <Download size={14} />
-            </a>}
             <button
               type="button"
               onClick={refreshAll}
@@ -1578,7 +1602,7 @@ export function App() {
               <RefreshCw size={13} className={items.loading ? "animate-spin" : ""} />
             </button>
           </div>
-        </header>
+        </header>}
 
         {/* 主内容区 */}
         <main className={tab === "feed" ? "workspace-content min-w-0 flex-1" : "workspace-content min-w-0 flex-1 px-3.5 py-3.5 sm:px-6 sm:py-5"}>
@@ -1624,12 +1648,30 @@ export function App() {
 
           {tab === "feed" && (
             <>
-              <section className="feed-overview" aria-labelledby="feed-overview-heading">
+              <section ref={feedStart} className="feed-overview" aria-labelledby="feed-overview-heading">
                 <h2 key={preset} id="feed-overview-heading">{presets.find((entry) => entry.key === preset)?.label ?? t("资源流")}</h2>
                 <dl className="radar-metrics" aria-label={t("全站统计")}>
                   <div><dt>{t("全站 24 小时新增")}</dt><dd>{stats.data ? `+${stats.data.totals.last24h.toLocaleString()}` : "—"}</dd></div>
                   <div><dt>{t("全站精选")}</dt><dd>{stats.data?.totals.aiKept.toLocaleString() ?? "—"}</dd></div>
                 </dl>
+                <div className="hidden items-center gap-1 lg:flex">
+                  {exportUrl && <a
+                    href={exportUrl}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-500 transition-colors hover:bg-ink-100 hover:text-ink-950"
+                    title={t("按当前筛选导出 Markdown")}
+                    aria-label={t("按当前筛选导出 Markdown")}
+                  >
+                    <Download size={14} />
+                  </a>}
+                  <button
+                    type="button"
+                    onClick={refreshAll}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-ink-200 bg-surface text-ink-600 transition-colors hover:bg-ink-100 hover:text-ink-950"
+                    title={t("刷新数据")}
+                  >
+                    <RefreshCw size={13} className={items.loading ? "animate-spin" : ""} />
+                  </button>
+                </div>
               </section>
               {noticePending && <div className="first-visit-notice notice-pending" aria-hidden="true">
                 <span className="notice-placeholder" /><span className="notice-dismiss" />
@@ -1640,9 +1682,21 @@ export function App() {
                 <button type="button" className="scope-link shrink-0" onClick={() => setWelcomeOpen(true)}>{t("查看说明")}</button>
                 <button type="button" className="notice-dismiss" aria-label={t("收起站点公告")} onClick={closeWelcome}><X size={15} /></button>
               </section>}
-              {/* 移动端：频道胶囊 + 筛选/视图压成一行，省掉两条整行按钮 */}
-              <div className="radar-channel-bar flex items-stretch border-b border-ink-100 bg-surface">
-                <div ref={channelRef} onScroll={syncChannelScroll} className="channel-nav no-scrollbar min-w-0 flex-1" role="group" aria-label={t("内容频道")} data-tour="channels">
+              {/* 频道始终可见，筛选面板位于吸顶栏下方 */}
+              <div className="radar-channel-bar flex items-center">
+                <div ref={channelRef} onScroll={syncChannelScroll} className="channel-nav no-scrollbar min-w-0 flex-1" data-overflow={channelScroll.right || undefined}
+                  onKeyDown={(event) => {
+                    const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+                    const index = buttons.indexOf(event.target as HTMLButtonElement);
+                    if (index < 0) return;
+                    const next = event.key === "ArrowRight" ? (index + 1) % buttons.length :
+                      event.key === "ArrowLeft" ? (index + buttons.length - 1) % buttons.length :
+                      event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : null;
+                    if (next === null) return;
+                    event.preventDefault();
+                    buttons[next]?.focus({ preventScroll: true });
+                    buttons[next]?.click();
+                  }} role="group" aria-label={t("内容频道")} data-tour="channels">
                   {channelTabs.map((p) => (
                     <button
                       key={p.key}
@@ -1651,7 +1705,7 @@ export function App() {
                       onClick={() => switchPreset(p.key)}
                       className="whitespace-nowrap transition-colors"
                     >
-                      <p.icon size={11} />
+                      <p.icon size={14} />
                       {p.label}
                     </button>
                   ))}
@@ -1660,13 +1714,19 @@ export function App() {
                   onClick={() => channelRef.current?.scrollBy({ left: channelScroll.right ? 240 : -240, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}>
                   <ChevronRight size={16} className={channelScroll.right ? "" : "rotate-180"} />
                 </button>}
-                <div className="relative flex shrink-0 items-center gap-1 border-l border-ink-100 bg-surface px-2 lg:hidden">
-                  {/* 左侧渐隐，避免横向滚动的频道胶囊被硬切一半 */}
-                  <span className="pointer-events-none absolute inset-y-0 -left-4 w-4 bg-gradient-to-l from-surface to-transparent" aria-hidden="true" />
+                <div className="channel-actions flex shrink-0 items-center gap-1 lg:hidden">
+                  <button type="button" aria-label={t("我的收藏")} aria-pressed={preset === "starred"}
+                    onClick={() => {
+                      if (preset === "starred") switchPreset(resolveChannelKey(beforeStarred.current ?? channelTabs[0]?.key ?? "all"));
+                      else { beforeStarred.current = preset; switchPreset("starred"); }
+                    }}>
+                    <Star size={16} fill={preset === "starred" ? "currentColor" : "none"} />
+                  </button>
                   <button
                     type="button"
                     data-tour="filters"
-                    onClick={() => setMobileFilterBar((v) => !v)}
+                    onClick={() => { revealFeedStart(); setMobileFilterBar((v) => !v); }}
+                    aria-controls="feed-filters"
                     className={
                       "relative inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors " +
                       (mobileFilterBar
@@ -1687,255 +1747,252 @@ export function App() {
                 </div>
               </div>
 
-              <div data-tour="toolbar"><FeedToolbar
-                policyLabels={policyLabels}
-                loading={!feedReady || items.loading}
-                total={items.data?.total ?? 0}
-                view={viewMode}
-                onView={updateViewMode}
-                showSummary={showRowSummary}
-                canToggleSummary={viewMode === "compact"}
-                onToggleSummary={toggleRowSummary}
-                canMarkRead={personalStateReady && visible.some((item) => !item.read)}
-                onMarkRead={() => void markVisibleRead()}
-                canPersonalize={canPersonalize}
-                personalAvailable={sort === "score"}
-                personal={personalSort}
-                onTogglePersonal={togglePersonalSort}
-              /></div>
-              {/* 40px 细线筛选条（根据当前频道自适应隐藏无关的价格/方式筛选） */}
-              <div
-                className={
-                  "feed-controls border-b border-ink-200 bg-surface px-3.5 py-2.5 sm:px-6 sm:py-2 " +
-                  (mobileFilterBar ? "block" : "hidden sm:block")
-                }
-                data-tour="filters"
-              >
-                <div className="flex flex-wrap items-center gap-1">
-                  {/* 分类多选浮层（展开查看全部分类） */}
-                  <div className="filter-category relative" ref={catRef}>
+              <div className="feed-control-row">
+                <div className="feed-tools" data-tour="toolbar">
+                  <FeedToolbar
+                    policyLabels={policyLabels}
+                    loading={!feedReady || items.loading}
+                    total={items.data?.total ?? 0}
+                    view={viewMode}
+                    onView={updateViewMode}
+                    showSummary={showRowSummary}
+                    canToggleSummary={viewMode === "compact"}
+                    onToggleSummary={toggleRowSummary}
+                    canMarkRead={personalStateReady && visible.some((item) => !item.read)}
+                    onMarkRead={() => void markVisibleRead()}
+                    canPersonalize={canPersonalize}
+                    personalAvailable={sort === "score"}
+                    personal={personalSort}
+                    onTogglePersonal={togglePersonalSort}
+                  />
+                </div>
+                <div
+                  id="feed-filters"
+                  className={"feed-controls " + (mobileFilterBar ? "block" : "hidden lg:block")}
+                  data-tour="filters"
+                >
+                  <div className="primary-filters flex flex-wrap items-center gap-1">
+                    {/* 分类多选浮层（展开查看全部分类） */}
+                    <div className="filter-category relative" ref={catRef}>
+                      <button
+                        type="button"
+                        aria-expanded={catOpen} aria-controls="category-filter-options"
+                        onClick={() => setCatOpen((v) => !v)}
+                        className={
+                          "inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[12px] transition-colors " +
+                          (categories.length
+                            ? "border-brand-border bg-brand-subtle font-medium text-accent"
+                            : "border-transparent bg-canvas text-ink-600 hover:bg-canvas-subtle hover:text-ink-900")
+                        }
+                      >
+                        <span>
+                          {categories.length === 0
+                            ? t("分类")
+                            : categories.length === 1
+                              ? t("分类：{name}", { name: t(categoryLabelForPreset(categories[0]!, preset, channels)) })
+                              : t("分类：已选 {n} 项", { n: categories.length })}
+                        </span>
+                        <ChevronDown size={12} />
+                      </button>
+                      {catOpen && (
+                        <div id="category-filter-options" role="group" aria-label={t("筛选分类")} className="pop-enter panel absolute top-full left-0 z-40 mt-1.5 w-[260px] p-2.5 shadow-lg">
+                          <div className="mb-2 flex items-center justify-between text-[11px] text-ink-500">
+                            <span>{preset === "news" ? t("要闻栏目（支持多选）") : preset === "info" ? t("行业资讯栏目（支持多选）") : preset === "deal" ? t("好价分类（支持多选）") : preset === "opensource" ? t("开源方向（支持多选）") : t("分类（支持多选）")}</span>
+                            {categories.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setCategories([])}
+                                className="font-medium text-accent hover:underline"
+                              >
+                                {t("清空")}
+                              </button>
+                            )}
+                          </div>
+                          <div className="grid max-h-[240px] grid-cols-2 gap-1 overflow-auto">
+                            {(() => {
+                              const countMap = new Map((stats.data?.byCategory ?? []).map((c) => [c.category ?? "other", c.n]));
+                              // 降级时用请求口径（固定视图 = 全部分类），否则频道口径下这里会是空列表
+                              const allowed = categoriesForPreset(requestFeed.preset, channels);
+                              const ordered = [...allowed].sort((a, b) => (countMap.get(b) ?? 0) - (countMap.get(a) ?? 0));
+                              return ordered.map((key) => {
+                                const n = countMap.get(key) ?? 0;
+                                const checked = categories.includes(key);
+                                return (
+                                  <button
+                                    key={key}
+                                    type="button"
+                                    aria-pressed={checked}
+                                    onClick={() =>
+                                      setCategories((cur) =>
+                                        cur.includes(key) ? cur.filter((x) => x !== key) : [...cur, key],
+                                      )
+                                    }
+                                    className={
+                                      "flex items-center justify-between rounded border px-2 py-1 text-left text-[12px] transition-colors " +
+                                      (checked
+                                        ? "border-brand-border bg-brand-subtle font-medium text-accent"
+                                        : n > 0
+                                          ? "border-ink-200 bg-surface text-ink-700 hover:bg-ink-100"
+                                          : "border-ink-100 bg-canvas/70 text-ink-400 hover:bg-ink-100")
+                                    }
+                                  >
+                                    <span className="truncate">{t(categoryLabelForPreset(key, requestFeed.preset, channels))}</span>
+                                    <span className={"ml-1 font-mono text-[11px] " + (checked ? "text-accent/75" : "text-ink-400")}>
+                                      {n}
+                                    </span>
+                                  </button>
+                                );
+                              });
+                            })()}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <select
+                      value={range}
+                      onChange={(e) => setRange(e.target.value)}
+                      className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
+                      title={t("发布时间窗口")}
+                    >
+                      <option value="auto">
+                        {t("时间：")}{t(inheritedFilterLabels(requestFeed.preset).range)}
+                      </option>
+                      <option value="all">{t("时间：不限")}</option>
+                      <option value="1d">{t("24 小时内")}</option>
+                      <option value="3d">{t("3 天内")}</option>
+                      <option value="7d">{t("一周内")}</option>
+                      <option value="30d">{t("一个月内")}</option>
+                    </select>
+
+                    <select
+                      value={sort}
+                      onChange={(e) => setSort(e.target.value)}
+                      className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
+                      title={t("排序方式")}
+                    >
+                      <option value="newest">{t("最新")}</option>
+                      <option value="score">{t("高分")}</option>
+                      <option value="oldest">{t("最早")}</option>
+                      <option value="expiring">{t("快截止")}</option>
+                      {preset !== "news" && preset !== "info" && <option value="price_asc">{t("低价")}</option>}
+                    </select>
+
                     <button
                       type="button"
-                      aria-expanded={catOpen} aria-controls="category-filter-options"
-                      onClick={() => setCatOpen((v) => !v)}
+                      aria-pressed={unreadOnly}
+                      onClick={() => setUnreadOnly((v) => !v)}
                       className={
-                        "inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[12px] transition-colors " +
-                        (categories.length
-                          ? "border-brand-border bg-brand-subtle font-medium text-accent"
-                          : "border-transparent bg-canvas text-ink-600 hover:bg-canvas-subtle hover:text-ink-900")
+                        "h-7 rounded-md border px-2.5 text-[12px] font-medium transition-colors active:scale-[0.97] " +
+                        (unreadOnly
+                          ? "border-brand-border bg-brand-subtle text-accent"
+                          : "border-transparent bg-canvas text-ink-600 hover:bg-canvas-subtle")
                       }
                     >
-                      <span>
-                        {categories.length === 0
-                          ? t("分类")
-                          : categories.length === 1
-                            ? t("分类：{name}", { name: t(categoryLabelForPreset(categories[0]!, preset, channels)) })
-                            : t("分类：已选 {n} 项", { n: categories.length })}
-                      </span>
-                      <ChevronDown size={12} />
+                      {t("未读")}
                     </button>
-                    {catOpen && (
-                      <div id="category-filter-options" role="group" aria-label={t("筛选分类")} className="pop-enter panel absolute top-full left-0 z-40 mt-1.5 w-[260px] p-2.5 shadow-lg">
-                        <div className="mb-2 flex items-center justify-between text-[11px] text-ink-500">
-                          <span>{preset === "news" ? t("要闻栏目（支持多选）") : preset === "info" ? t("行业资讯栏目（支持多选）") : preset === "deal" ? t("好价分类（支持多选）") : preset === "opensource" ? t("开源方向（支持多选）") : t("分类（支持多选）")}</span>
-                          {categories.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => setCategories([])}
-                              className="font-medium text-accent hover:underline"
-                            >
-                              {t("清空")}
-                            </button>
-                          )}
-                        </div>
-                        <div className="grid max-h-[240px] grid-cols-2 gap-1 overflow-auto">
-                          {(() => {
-                            const countMap = new Map((stats.data?.byCategory ?? []).map((c) => [c.category ?? "other", c.n]));
-                            // 降级时用请求口径（固定视图 = 全部分类），否则频道口径下这里会是空列表
-                            const allowed = categoriesForPreset(requestFeed.preset, channels);
-                            const ordered = [...allowed].sort((a, b) => (countMap.get(b) ?? 0) - (countMap.get(a) ?? 0));
-                            return ordered.map((key) => {
-                              const n = countMap.get(key) ?? 0;
-                              const checked = categories.includes(key);
-                              return (
-                                <button
-                                  key={key}
-                                  type="button"
-                                  aria-pressed={checked}
-                                  onClick={() =>
-                                    setCategories((cur) =>
-                                      cur.includes(key) ? cur.filter((x) => x !== key) : [...cur, key],
-                                    )
-                                  }
-                                  className={
-                                    "flex items-center justify-between rounded border px-2 py-1 text-left text-[12px] transition-colors " +
-                                    (checked
-                                      ? "border-brand-border bg-brand-subtle font-medium text-accent"
-                                      : n > 0
-                                        ? "border-ink-200 bg-surface text-ink-700 hover:bg-ink-100"
-                                        : "border-ink-100 bg-canvas/70 text-ink-400 hover:bg-ink-100")
-                                  }
-                                >
-                                  <span className="truncate">{t(categoryLabelForPreset(key, requestFeed.preset, channels))}</span>
-                                  <span className={"ml-1 font-mono text-[11px] " + (checked ? "text-accent/75" : "text-ink-400")}>
-                                    {n}
-                                  </span>
-                                </button>
-                              );
-                            });
-                          })()}
-                        </div>
-                      </div>
-                    )}
+                    <button type="button" aria-label={advancedFilters ? t("收起高级筛选") : t("高级筛选")} aria-expanded={advancedFilters} aria-controls="advanced-filters" onClick={() => setAdvancedFilters((v) => !v)} className="inline-flex items-center gap-1 rounded-md px-2 text-[12px] font-medium text-accent hover:bg-brand-subtle">
+                      <SlidersHorizontal size={12} /> {advancedFilters ? t("收起高级筛选") : t("高级筛选")}
+                      {(kindFilter !== "auto" || obtain !== "auto" || minScore !== "all" || lang !== "all" || priceCap !== "auto") && <span className="h-1.5 w-1.5 rounded-full bg-accent-solid" aria-label={t("高级条件已生效")} />}
+                    </button>
                   </div>
-
-                  {/* 内容形态筛选 */}
-                  {advancedFilters && <select
-                    value={kindFilter}
-                    onChange={(e) => setKindFilter(e.target.value)}
-                    className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
-                    title={t("内容形态")}
-                  >
-                    {/* 继承自频道的默认标签按**实际请求口径**算：降级成「全部收录」时不能还写「真福利」 */}
-                    <option value="auto">{t("形态：")}{t(inheritedFilterLabels(requestFeed.preset).kind)}</option>
-                    <option value="all">{t("形态：全部（含其它）")}</option>
-                    {KIND_ORDER.map((k) => (
-                      <option key={k} value={k}>
-                        {t(KIND_LABEL[k] ?? k)}
-                      </option>
-                    ))}
-                  </select>}
-
-                  {advancedFilters && <>
-                  {/* 语言筛选 */}
-                  <select
-                    value={lang}
-                    onChange={(e) => setLang(e.target.value as "all" | "zh" | "en")}
-                    className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
-                    title={t("按标题语言筛选")}
-                  >
-                    <option value="all">{t("语言：全部")}</option>
-                    <option value="zh">{t("仅看中文")}</option>
-                    <option value="en">{t("仅看英文")}</option>
-                  </select>
-                  </>}
-
-                  {advancedFilters && preset !== "news" && preset !== "info" && preset !== "opensource" && (
-                    <>
-                      <select
-                        value={priceCap}
-                        onChange={(e) => setPriceCap(e.target.value)}
-                        className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
-                        title={t("价格上限")}
-                      >
-                        <option value="auto">
-                          {t("价格：不限")}
+                  {advancedFilters && <div id="advanced-filters" className="flex flex-wrap items-center gap-1.5 pt-2">
+                    {/* 内容形态筛选 */}
+                    <select
+                      value={kindFilter}
+                      onChange={(e) => setKindFilter(e.target.value)}
+                      className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
+                      title={t("内容形态")}
+                    >
+                      {/* 继承自频道的默认标签按**实际请求口径**算：降级成「全部收录」时不能还写「真福利」 */}
+                      <option value="auto">{t("形态：")}{t(inheritedFilterLabels(requestFeed.preset).kind)}</option>
+                      <option value="all">{t("形态：全部（含其它）")}</option>
+                      {KIND_ORDER.map((k) => (
+                        <option key={k} value={k}>
+                          {t(KIND_LABEL[k] ?? k)}
                         </option>
-                        <option value="all">{t("价格：不限")}</option>
-                        <option value="free">{t("仅白嫖 (0 元)")}</option>
-                        <option value="5">{t("≤ 5 元")}</option>
-                        <option value="10">{t("≤ 10 元")}</option>
-                        <option value="30">{t("≤ 30 元")}</option>
-                        <option value="100">{t("≤ 100 元")}</option>
-                      </select>
+                      ))}
+                    </select>
 
-                      {advancedFilters && <select
-                        value={obtain}
-                        onChange={(e) => setObtain(e.target.value)}
-                        className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
-                        title={t(OBTAIN_HINT[obtain] ?? "获取方式")}
-                      >
-                        <option value="auto">
-                          {t("方式：")}{t(inheritedFilterLabels(requestFeed.preset).obtain)}
-                        </option>
-                        <option value="all">{t("方式：全部（含抽奖/试用）")}</option>
-                        <option value="free">{t("仅直接白嫖")}</option>
-                        <option value="conditional">{t("有条件领取")}</option>
-                        <option value="lottery">{t("抽奖/开奖")}</option>
-                        <option value="trial">{t("免费试用")}</option>
-                        <option value="promo">{t("推广/引流")}</option>
-                        <option value="paid">{t("需付费")}</option>
-                      </select>}
-                    </>
+                    {/* 语言筛选 */}
+                    <select
+                      value={lang}
+                      onChange={(e) => setLang(e.target.value as "all" | "zh" | "en")}
+                      className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
+                      title={t("按标题语言筛选")}
+                    >
+                      <option value="all">{t("语言：全部")}</option>
+                      <option value="zh">{t("仅看中文")}</option>
+                      <option value="en">{t("仅看英文")}</option>
+                    </select>
+
+                    {preset !== "news" && preset !== "info" && preset !== "opensource" && (
+                      <>
+                        <select
+                          value={priceCap}
+                          onChange={(e) => setPriceCap(e.target.value)}
+                          className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
+                          title={t("价格上限")}
+                        >
+                          <option value="auto">
+                            {t("价格：不限")}
+                          </option>
+                          <option value="all">{t("价格：不限")}</option>
+                          <option value="free">{t("仅白嫖 (0 元)")}</option>
+                          <option value="5">{t("≤ 5 元")}</option>
+                          <option value="10">{t("≤ 10 元")}</option>
+                          <option value="30">{t("≤ 30 元")}</option>
+                          <option value="100">{t("≤ 100 元")}</option>
+                        </select>
+
+                        <select
+                          value={obtain}
+                          onChange={(e) => setObtain(e.target.value)}
+                          className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
+                          title={t(OBTAIN_HINT[obtain] ?? "获取方式")}
+                        >
+                          <option value="auto">
+                            {t("方式：")}{t(inheritedFilterLabels(requestFeed.preset).obtain)}
+                          </option>
+                          <option value="all">{t("方式：全部（含抽奖/试用）")}</option>
+                          <option value="free">{t("仅直接白嫖")}</option>
+                          <option value="conditional">{t("有条件领取")}</option>
+                          <option value="lottery">{t("抽奖/开奖")}</option>
+                          <option value="trial">{t("免费试用")}</option>
+                          <option value="promo">{t("推广/引流")}</option>
+                          <option value="paid">{t("需付费")}</option>
+                        </select>
+                      </>
+                    )}
+
+                    <select
+                      value={minScore}
+                      onChange={(e) => setMinScore(e.target.value)}
+                      className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
+                      title={t("最低评分")}
+                    >
+                      <option value="all">{t("评分：不限")}</option>
+                      <option value="50">{t("≥ 50 分")}</option>
+                      <option value="60">{t("≥ 60 分")}</option>
+                      <option value="70">{t("≥ 70 分")}</option>
+                    </select>
+                  </div>}
+                  {/* 移动端：快捷视图与数据源折进这个面板，排在筛选条之后 */}
+                  <ActiveFilters
+                    state={feedState}
+                    onRemove={removeFilter}
+                    onReset={resetFilters}
+                    sourceName={sourceName}
+                    categoryName={(category) => t(categoryLabelForPreset(category, preset, channels))}
+                  />
+                  {mobileFilterBar && (
+                    <details className="mobile-source lg:hidden"><summary>{t("快捷视图与数据源")}</summary>{sourcePanelNode}</details>
                   )}
 
-                  <select
-                    value={range}
-                    onChange={(e) => setRange(e.target.value)}
-                    className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
-                    title={t("发布时间窗口")}
-                  >
-                    <option value="auto">
-                      {t("时间：")}{t(inheritedFilterLabels(requestFeed.preset).range)}
-                    </option>
-                    <option value="all">{t("时间：不限")}</option>
-                    <option value="1d">{t("24 小时内")}</option>
-                    <option value="3d">{t("3 天内")}</option>
-                    <option value="7d">{t("一周内")}</option>
-                    <option value="30d">{t("一个月内")}</option>
-                  </select>
-
-                  {advancedFilters && <select
-                    value={minScore}
-                    onChange={(e) => setMinScore(e.target.value)}
-                    className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
-                    title={t("最低评分")}
-                  >
-                    <option value="all">{t("评分：不限")}</option>
-                    <option value="50">{t("≥ 50 分")}</option>
-                    <option value="60">{t("≥ 60 分")}</option>
-                    <option value="70">{t("≥ 70 分")}</option>
-                  </select>}
-                  <button type="button" aria-label={advancedFilters ? t("收起高级筛选") : t("高级筛选")} aria-expanded={advancedFilters} onClick={() => setAdvancedFilters((v) => !v)} className="inline-flex items-center gap-1 rounded-md px-2 text-[12px] font-medium text-accent hover:bg-brand-subtle">
-                    <SlidersHorizontal size={12} /> {advancedFilters ? t("收起高级筛选") : t("高级筛选")}
-                    {(kindFilter !== "auto" || obtain !== "auto" || minScore !== "all") && <span className="h-1.5 w-1.5 rounded-full bg-accent-solid" aria-label={t("高级条件已生效")} />}
-                  </button>
-
-                  <select
-                    value={sort}
-                    onChange={(e) => setSort(e.target.value)}
-                    className="h-7 rounded-md border border-transparent bg-canvas px-2 text-[12px] font-medium text-ink-600 outline-none hover:bg-canvas-subtle hover:text-ink-900 focus:border-accent"
-                    title={t("排序方式")}
-                  >
-                    <option value="newest">{t("最新")}</option>
-                    <option value="score">{t("高分")}</option>
-                    <option value="oldest">{t("最早")}</option>
-                    <option value="expiring">{t("快截止")}</option>
-                    {preset !== "news" && preset !== "info" && <option value="price_asc">{t("低价")}</option>}
-                  </select>
-
-                  <button
-                    type="button"
-                    aria-pressed={unreadOnly}
-                    onClick={() => setUnreadOnly((v) => !v)}
-                    className={
-                      "h-7 rounded-md border px-2.5 text-[12px] font-medium transition-colors active:scale-[0.97] " +
-                      (unreadOnly
-                        ? "border-brand-border bg-brand-subtle text-accent"
-                        : "border-transparent bg-canvas text-ink-600 hover:bg-canvas-subtle")
-                    }
-                  >
-                    {t("未读")}
-                  </button>
-
-
-
                 </div>
-                {/* 移动端：快捷视图与数据源折进这个面板，排在筛选条之后 */}
-                <ActiveFilters
-                  state={feedState}
-                  onRemove={removeFilter}
-                  onReset={resetFilters}
-                  sourceName={sourceName}
-                  categoryName={(category) => t(categoryLabelForPreset(category, preset, channels))}
-                />
-                {tab === "feed" && mobileFilterBar && (
-                  <details className="mobile-source"><summary>{t("快捷视图与数据源")}</summary>{sourcePanelNode}</details>
-                )}
-
               </div>
-              {activeFilterCount > 0 && !mobileFilterBar && <div className="flex items-center justify-between gap-3 border-b border-ink-100 bg-brand-subtle/40 px-3.5 py-2 text-[12px] sm:hidden">
-                <button type="button" onClick={() => setMobileFilterBar(true)} className="min-w-0 truncate text-ink-700">{t("已筛选 {n} 项", { n: activeFilterCount })}{source ? ` · ${sourceName(source)}` : ""}{categories.length ? ` · ${categories.map((cat) => t(categoryLabelForPreset(cat, preset, channels))).join("、")}` : ""} · {t("查看条件")}</button>
+              {activeFilterCount > 0 && !mobileFilterBar && <div className="flex items-center justify-between gap-3 border-b border-ink-100 bg-brand-subtle/40 px-3.5 py-2 text-[12px] lg:hidden">
+                <button type="button" onClick={() => { revealFeedStart(); setMobileFilterBar(true); }} className="min-w-0 truncate text-ink-700">{t("已筛选 {n} 项", { n: activeFilterCount })}{source ? ` · ${sourceName(source)}` : ""}{categories.length ? ` · ${categories.map((cat) => t(categoryLabelForPreset(cat, preset, channels))).join("、")}` : ""} · {t("查看条件")}</button>
                 <button type="button" onClick={resetFilters} className="shrink-0 font-medium text-accent">{t("清除")}</button>
               </div>}
 

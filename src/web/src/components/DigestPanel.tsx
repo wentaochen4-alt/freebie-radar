@@ -36,7 +36,7 @@ export function DigestPanel({
   onPatch: (id: number, body: Record<string, unknown>) => void;
   onOpen: (item: Item) => void;
   onQuickBlock: (item: Item) => void;
-  onCopyCode: (code: string) => void;
+  onCopyCode: (code: string) => Promise<boolean>;
 }) {
   const [running, setRunning] = useState(false);
   const [weeklyRunning, setWeeklyRunning] = useState(false);

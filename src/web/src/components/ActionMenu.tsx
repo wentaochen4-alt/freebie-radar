@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
-export function ActionMenu({ children }: { children: ReactNode }) {
+export function ActionMenu({ children, className = "feed-more" }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const menu = ref.current;
@@ -20,7 +20,7 @@ export function ActionMenu({ children }: { children: ReactNode }) {
       document.removeEventListener("keydown", escape);
     };
   }, []);
-  return <details className="feed-more" ref={ref}
+  return <details className={className} ref={ref}
     onClick={event => {
       if (event.target instanceof Element && event.target.closest("button:not(:disabled), a[href]")) event.currentTarget.open = false;
     }}>

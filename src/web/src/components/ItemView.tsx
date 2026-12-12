@@ -1,6 +1,20 @@
 import { memo, useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
+  Boxes,
+  ChartNoAxesColumn,
+  Cloud,
+  CodeXml,
+  Cpu,
+  Gamepad2,
+  Gift,
+  Globe,
+  GraduationCap,
+  MonitorPlay,
+  Newspaper,
+  Palette,
+  ShieldCheck,
+  TrendingUp,
   Ban,
   Check,
   ChevronDown,
@@ -15,6 +29,7 @@ import {
   ThumbsUp,
   X,
 } from "lucide-react";
+import type { Category } from "../../../shared/taxonomy.ts";
 import { KIND_LABEL, OBTAIN_HINT, OBTAIN_LABEL, categoryLabelForKind, expiresLabel, extractBlockCandidates, timeAgo } from "../lib/sources.ts";
 import type { Item } from "../types.ts";
 import { Dialog } from "./Dialog.tsx";
@@ -28,15 +43,15 @@ export function RelativeTime({ iso, className = "" }: { iso: string | null | und
   return <span className={className}>{timeAgo(iso)}</span>;
 }
 
-export function CodeChip({ code, onCopy }: { code: string; onCopy: (code: string) => void }) {
+export function CodeChip({ code, onCopy }: { code: string; onCopy: (code: string) => Promise<boolean> }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
-      onClick={(e) => {
+      onClick={async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        onCopy(code);
+        if (!(await onCopy(code))) return;
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1400);
       }}
@@ -49,7 +64,7 @@ export function CodeChip({ code, onCopy }: { code: string; onCopy: (code: string
       title={t("点击复制兑换码")}
     >
       {copied ? <Check size={11} /> : <Copy size={11} />}
-      {code}
+      <span className="truncate">{code}</span>
     </button>
   );
 }
@@ -165,7 +180,31 @@ function MetaSep({ className = "" }: { className?: string }) {
   return <span aria-hidden="true" className={"text-ink-300 " + className}>·</span>;
 }
 
-/** 默认的精致紧凑列表行：在纯白面板里用 1px 细线分隔，扫货效率最高。 */
+// Category, not source, is stable when several sites report the same item.
+const categoryIcons: Partial<Record<Category, typeof Gift>> = {
+  ai: Sparkles, game: Gamepad2, dev: CodeXml, opensource: CodeXml, software: Boxes,
+  cloud: Cloud, pan: Cloud, vps: Cloud, domain: Globe, security: ShieldCheck,
+  design: Palette, edu: GraduationCap, course: GraduationCap, media: MonitorPlay,
+  tech: Cpu, hardware: Cpu, finance: TrendingUp, stock: TrendingUp, news: Newspaper,
+};
+
+function CategoryMark({ item }: { item: Item }) {
+  const key = item.category as Category;
+  const Icon = Object.hasOwn(categoryIcons, key) ? categoryIcons[key]! : Gift;
+  return <span className="category-mark" data-category={key}>
+    <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
+    <span className="read-dot" title={item.read ? t("已读") : t("未读")} />
+  </span>;
+}
+
+function StarButton({ item, onPatch }: { item: Item; onPatch: (id: number, body: Record<string, unknown>) => void }) {
+  return <button type="button" className="star-button rounded-md p-1.5 text-ink-400 hover:bg-ink-100 hover:text-code"
+    onClick={() => onPatch(item.id, { starred: !item.starred })}
+    aria-pressed={item.starred} title={item.starred ? t("取消收藏") : t("收藏")}>
+    <Star size={15} fill={item.starred ? "currentColor" : "none"} />
+  </button>;
+}
+
 export const CompactRow = memo(function CompactRow({
   item,
   sourceName,
@@ -185,7 +224,7 @@ export const CompactRow = memo(function CompactRow({
   onPatch: (id: number, body: Record<string, unknown>) => void;
   onOpen: (item: Item) => void;
   onQuickBlock: (item: Item) => void;
-  onCopyCode: (code: string) => void;
+  onCopyCode: (code: string) => Promise<boolean>;
   /** 合并组：展开/收起同福利的其他来源 */
   onToggleRelated?: (id: number) => void;
   expanded?: boolean;
@@ -204,44 +243,22 @@ export const CompactRow = memo(function CompactRow({
   const categoryLabel = t(rawCategoryLabel);
   // 「其它 / 其它资讯」是兜底分类，挂在每一行上只会制造噪音
   const showCategory = rawCategoryLabel !== "其它" && rawCategoryLabel !== "其它资讯";
+  const expiry = exp && <span className={exp.urgent ? "font-medium text-code" : "text-ink-500"}>{exp.text}</span>;
 
   return (
     <div
       onClick={() => onOpen(item)}
       data-read={item.read}
       className={
-        "resource-row group grid cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2.5 gap-y-1 border-b border-ink-100 py-3 pr-3 pl-3 transition-colors last:border-b-0 sm:flex sm:items-center sm:gap-x-3 sm:gap-y-0 sm:py-3 sm:pr-5 sm:pl-5 " +
-        (selected ? "bg-surface-hover " : "hover:bg-surface-hover ") +
-        (topPick ? "shadow-[inset_2px_0_0_0_var(--color-deal)] " : "")
+        "resource-row group cursor-pointer border-b border-ink-100 transition-colors last:border-b-0 sm:flex sm:items-center " +
+        (selected ? "bg-surface-hover" : "hover:bg-surface-hover")
       }
     >
-      {/* 未读圆点 + 纯数字评分 */}
-      <div className="flex shrink-0 items-center gap-2 pt-0.5 sm:pt-0">
-        <span
-          className={
-            "h-[7px] w-[7px] rounded-full " +
-            (item.read ? "border border-ink-300 bg-transparent" : "bg-accent-solid")
-          }
-          title={item.read ? t("已读") : t("未读")}
-        />
-        <span
-          className={
-            "w-6 text-right font-mono text-[12px] font-semibold tabular-nums " +
-            (item.score >= 70
-              ? "text-deal"
-              : item.score >= 45
-                ? "text-ink-700"
-                : "text-ink-400")
-          }
-          title={t("综合评分")}
-        >
-          {Math.round(item.score)}
-        </span>
-      </div>
+      <CategoryMark item={item} />
 
       {/* 主信息 */}
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+      <div className="row-info min-w-0 flex-1">
+        <div className="row-heading flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <button
             type="button"
             onClick={(event) => { event.stopPropagation(); onOpen(item); }}
@@ -270,6 +287,7 @@ export const CompactRow = memo(function CompactRow({
                 e.stopPropagation();
                 onToggleRelated?.(item.id);
               }}
+              aria-expanded={expanded}
               title={t("同一福利被多个源报道，点击看全部来源")}
               className="rounded bg-brand-subtle px-1.5 py-0.5 text-[11px] font-medium text-accent hover:bg-ink-200/70"
             >
@@ -284,35 +302,37 @@ export const CompactRow = memo(function CompactRow({
         </div>
 
         <div className="row-meta mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12px] text-ink-500">
-          <span className="max-w-[45%] truncate font-medium text-ink-700">{name}</span>
+          <span className={"inline-flex items-center gap-0.5 font-mono tabular-nums " + (topPick ? "text-deal" : "text-ink-500")} title={t("综合评分")}>
+            <ChartNoAxesColumn size={12} strokeWidth={2.6} aria-hidden="true" />
+            {Math.round(item.score)}
+          </span>
+          <MetaSep />
+          <span className="row-source max-w-[45%] truncate font-medium text-ink-700" title={name}>{name}</span>
           {showCategory && (
             <>
               <MetaSep />
-              <span className="max-w-[40%] truncate">{categoryLabel}</span>
+              <span className="row-category max-w-[40%] truncate" title={categoryLabel}>{categoryLabel}</span>
             </>
           )}
-          {exp && (
-            <>
-              <MetaSep />
-              <span className={"shrink-0 " + (exp.urgent ? "font-medium text-code" : "text-ink-500")}>
-                {exp.text}
-              </span>
-            </>
+          {expiry && (
+            <span className={"shrink-0 items-center gap-1 " + (codes.length ? "inline-flex" : "hidden sm:inline-flex")}>
+              <MetaSep /> {expiry}
+            </span>
           )}
-          <MetaSep className="sm:hidden" />
-          <span className="shrink-0 tabular-nums text-ink-400 sm:hidden">
-            <RelativeTime iso={item.published_at ?? item.first_seen_at} />
-          </span>
         </div>
         {showSummary && item.ai?.reason && <p title={item.ai.reason} className="row-summary mt-1 text-[12px] leading-relaxed text-ink-500">{item.ai.reason}</p>}
       </div>
 
       {/* 右端：兑换码 & 快捷操作 & 相对时间 */}
       <div
-        className="col-span-2 flex min-w-0 items-center gap-2 sm:col-span-1 sm:w-auto sm:shrink-0"
+        className="flex min-w-0 items-center gap-2 sm:shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex min-w-0 items-center gap-1.5">
+        <span className="shrink-0 whitespace-nowrap text-[12px] tabular-nums text-ink-400 sm:hidden">
+          <RelativeTime iso={item.published_at ?? item.first_seen_at} />
+        </span>
+        {expiry && !codes.length && <span className="truncate text-[12px] sm:hidden">{expiry}</span>}
+        <div className="row-codes flex min-w-0 items-center gap-1.5">
           {codes.slice(0, 2).map((code) => (
             <CodeChip key={code} code={code} onCopy={onCopyCode} />
           ))}
@@ -347,6 +367,7 @@ export const CompactRow = memo(function CompactRow({
             {item.status === "ignored" ? <Eye size={14} /> : <EyeOff size={14} />}
           </button>
           </span>
+          <StarButton item={item} onPatch={onPatch} />
           <a
             href={item.url}
             target="_blank"
@@ -416,7 +437,7 @@ export const ItemCard = memo(function ItemCard({
   onPatch: (id: number, body: Record<string, unknown>) => void;
   onOpen: (item: Item) => void;
   onQuickBlock: (item: Item) => void;
-  onCopyCode: (code: string) => void;
+  onCopyCode: (code: string) => Promise<boolean>;
   onToggleRelated?: (id: number) => void;
   expanded?: boolean;
   relatedItems?: (Item & { sourceName?: string })[];
@@ -501,7 +522,7 @@ export const ItemCard = memo(function ItemCard({
             (aiRejected ? "line-through decoration-ink-300 text-ink-500" : "")
           }
         >
-          {item.title}
+          <button type="button" className="text-left [overflow-wrap:anywhere]">{item.title}</button>
         </h3>
 
         {item.summary && (
@@ -579,17 +600,7 @@ export const ItemCard = memo(function ItemCard({
                 <ThumbsUp size={14} fill={item.liked ? "currentColor" : "none"} />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => onPatch(item.id, { starred: !item.starred })}
-              className={
-                "rounded-md p-1.5 hover:bg-ink-100 " +
-                (item.starred ? "text-code" : "text-ink-400 hover:text-ink-800")
-              }
-              title={item.starred ? t("取消收藏") : t("收藏")}
-            >
-              <Star size={14} fill={item.starred ? "currentColor" : "none"} />
-            </button>
+            <StarButton item={item} onPatch={onPatch} />
             <button
               type="button"
               onClick={() => onQuickBlock(item)}
@@ -666,7 +677,7 @@ export function ItemDetailDrawer({
   onClose: () => void;
   onPatch: (id: number, body: Record<string, unknown>) => void;
   onQuickBlock: (item: Item) => void;
-  onCopyCode: (code: string) => void;
+  onCopyCode: (code: string) => Promise<boolean>;
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
@@ -682,7 +693,7 @@ export function ItemDetailDrawer({
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     dialogRef.current?.focus();
-    return () => { document.body.style.overflow = overflow; previous?.focus(); };
+    return () => { document.body.style.overflow = overflow; previous?.focus({ preventScroll: true }); };
   }, []);
 
   useEffect(() => {
@@ -710,14 +721,14 @@ export function ItemDetailDrawer({
   }, [onClose, hasPrev, hasNext, onPrev, onNext]);
 
   return (
-    <div className="backdrop-enter fixed inset-0 z-50 flex justify-end bg-overlay backdrop-blur-[1px]" onClick={onClose}>
+    <div className="resource-backdrop backdrop-enter fixed inset-0 z-50 flex justify-end bg-overlay backdrop-blur-[1px]" onClick={onClose}>
       <aside
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t("资源详情")}
         tabIndex={-1}
-        className="drawer-enter drawer-shadow outline-none flex h-full w-full flex-col border-ink-200 bg-surface sm:max-w-[500px] sm:border-l"
+        className="resource-drawer drawer-enter drawer-shadow outline-none flex h-full w-full flex-col border-ink-200 bg-surface sm:max-w-[500px] sm:border-l"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 顶栏 */}
@@ -758,7 +769,7 @@ export function ItemDetailDrawer({
         </div>
 
         {/* 内容区 */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
+        <div key={item.id} className="drawer-body flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
           {loading && <p role="status" className="text-[12px] text-ink-500">{t("正在加载完整正文…")}</p>}
           {error && <div role="alert" className="rounded-lg border border-alert-border bg-alert-subtle p-3 text-[12px] text-alert">{error} <button type="button" onClick={onRetry} className="ml-2 underline">{t("重试")}</button></div>}
           <CoverImage src={item.image_url} className="aspect-[16/9] w-full rounded-lg border border-ink-100" />
@@ -874,7 +885,7 @@ export function ItemDetailDrawer({
         </div>
 
         {/* 底部动作栏 */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-ink-100 bg-surface-hover px-4 py-3 sm:px-5 sm:py-3.5">
+        <div className="drawer-actions flex flex-wrap items-center gap-2 border-t border-ink-100 bg-surface-hover px-4 py-3 sm:px-5 sm:py-3.5">
           <a
             href={item.url}
             target="_blank"
