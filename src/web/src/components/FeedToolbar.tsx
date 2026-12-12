@@ -1,5 +1,5 @@
 import { ActionMenu } from "./ActionMenu.tsx";
-import { CheckCheck, ChevronDown, MoreHorizontal } from "lucide-react";
+import { Info, MoreHorizontal } from "lucide-react";
 import { FeedViewSwitch, type FeedView } from "./FeedViewSwitch.tsx";
 import { t } from "../lib/i18n.ts";
 
@@ -22,16 +22,14 @@ export function FeedToolbar({ policyLabels, loading, total, view, onView, showSu
 }) {
   const full = policyLabels.length ? policyLabels.map((label) => t(label)).join(" · ") : t("按当前视图浏览");
   return <div className="feed-toolbar">
-    <details className="feed-rule-note">
-      <summary aria-label={t("查看频道条件")}>
-        <span className="hidden sm:inline">{full}</span>
-        <span className="truncate sm:hidden">{t(policyLabels[0] ?? "按当前视图浏览")}</span>
-        <ChevronDown size={12} aria-hidden="true" />
+    <ActionMenu className="feed-rule-note">
+      <summary aria-label={t("查看频道条件")} title={full}>
+        <Info size={14} aria-hidden="true" />
+        <span aria-live="polite">{loading ? t("加载中…") : t("共 {count} 条", { count: total })}</span>
       </summary>
       <p>{full}</p>
-    </details>
+    </ActionMenu>
     <div className="ml-auto flex shrink-0 items-center gap-2">
-      <span className="text-[12px] whitespace-nowrap text-ink-500" aria-live="polite">{loading ? t("加载中…") : t("共 {count} 条", { count: total })}</span>
       <FeedViewSwitch value={view} onChange={onView} />
       <ActionMenu>
         <summary aria-label={t("更多操作")} title={t("更多操作")}><MoreHorizontal size={16} aria-hidden="true" /></summary>
